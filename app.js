@@ -217,12 +217,25 @@
         .map((pr) => Core.normalizePullRequest(pr, commentsByNumber[pr.number] || []));
       const prByNumber = new Map();
       for (const pr of pulls) prByNumber.set(pr.number, pr);
+      const issueNums = new Set(model.issues.map((i) => i.number));
+      const related = new Map();
+      for (const i of model.issues) related.set(i.number, new Set());
+      for (const i of model.issues) {
+        for (const d of i.dependencies || []) {
+          if (d === i.number || !issueNums.has(d)) continue;
+          related.get(i.number).add(d);
+          related.get(d).add(i.number);
+        }
+      }
+      const dependencyCounts = new Map();
+      for (const [num, set] of related.entries()) dependencyCounts.set(num, set.size);
       state.data = {
         repo: res.repo || repo,
         meta: res.meta || {},
         model,
         pulls,
         prByNumber,
+        dependencyCounts,
         latestCommit: latest,
         syncedAt: res.syncedAt || new Date().toISOString(),
         defaultBranch: (res.meta && res.meta.default_branch) || 'main',
@@ -381,6 +394,10 @@
   function taskCardHtml(issue, showTag) {
     const parsed = Core.parseTitle(issue.title);
     const latest = issue.latestComment;
+    const depCount = state.data && state.data.dependencyCounts
+      ? (state.data.dependencyCounts.get(Number(issue.number)) || 0)
+      : 0;
+    const depBadge = `<span class="dep-badge${depCount ? '' : ' is-zero'}" title="Bağlı görev sayısı">${depCount} bağımlılık</span>`;
     let activity = '';
     if (latest && latest.user) {
       const snippet = Core.truncate(Core.stripMarkdown(latest.body), 78);
@@ -391,7 +408,7 @@
     }
     return `<article class="task-card s-${issue.status}" data-number="${issue.number}" tabindex="0" role="button" aria-label="${Core.escapeHtml(parsed.cleanTitle)}">` +
       `<div class="task-title">${Core.escapeHtml(parsed.cleanTitle)}</div>` +
-      `<div class="task-meta"><span class="status-dot"></span><span>${Core.escapeHtml(issue.statusText)}</span>` +
+      `<div class="task-meta">${depBadge}<span class="meta-sep">·</span><span class="status-dot"></span><span>${Core.escapeHtml(issue.statusText)}</span>` +
       `<span class="meta-sep">·</span><span>#${issue.number}</span>` +
       (showTag && parsed.tag ? `<span class="meta-sep">·</span><span class="task-tag">${Core.escapeHtml(parsed.tag)}</span>` : '') +
       `</div>${activity}</article>`;
@@ -727,15 +744,46 @@
         const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
         path.setAttribute('d', d);
         path.setAttribute('class', 'dep-line');
+        path.setAttribute('data-a', String(issue.number));
+        path.setAttribute('data-b', String(depNum));
         svg.appendChild(path);
         const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
         dot.setAttribute('cx', mx.toFixed(1));
         dot.setAttribute('cy', my.toFixed(1));
         dot.setAttribute('r', '3');
         dot.setAttribute('class', 'dep-dot');
+        dot.setAttribute('data-a', String(issue.number));
+        dot.setAttribute('data-b', String(depNum));
         svg.appendChild(dot);
       }
     }
+  }
+
+  function setDependencyHighlight(num) {
+    const host = $('#boardHost');
+    if (!host) return;
+    const svg = host.querySelector('svg.dependency-svg');
+    if (!svg) return;
+    const items = Array.from(svg.querySelectorAll('.dep-line, .dep-dot'));
+    const cards = Array.from(host.querySelectorAll('.task-card:not(.pr-card)[data-number]'));
+    if (num == null) {
+      svg.classList.remove('has-highlight');
+      items.forEach((el) => el.classList.remove('is-active'));
+      cards.forEach((c) => c.classList.remove('dep-highlight'));
+      return;
+    }
+    const key = String(num);
+    const related = new Set();
+    items.forEach((el) => {
+      const active = el.getAttribute('data-a') === key || el.getAttribute('data-b') === key;
+      el.classList.toggle('is-active', active);
+      if (active) {
+        related.add(el.getAttribute('data-a'));
+        related.add(el.getAttribute('data-b'));
+      }
+    });
+    svg.classList.add('has-highlight');
+    cards.forEach((c) => c.classList.toggle('dep-highlight', related.has(String(c.dataset.number))));
   }
 
   function renderBoard() {
@@ -812,7 +860,7 @@
       : (isPr ? '' : '<div class="assignees muted">atanmamış</div>');
     const comments = issue.comments || [];
     const commentsToggle = comments.length
-      ? `<button class="text-btn comments-toggle" id="toggleCommentsBtn" type="button">${state.commentsAllOpen ? 'Tümünü kapat' : 'Tümünü aç'}</button>`
+      ? `<button class="btn comments-toggle-btn" id="toggleCommentsBtn" type="button" title="Tüm AI çıktılarını aç">${state.commentsAllOpen ? 'Tümünü kapat' : 'Tümünü aç'}</button>`
       : '';
     const activityHtml = comments.length
       ? comments.map(commentHtml).join('')
@@ -1026,6 +1074,23 @@
       if (!card) return;
       e.preventDefault();
       openDrawer(card.dataset.number);
+    });
+    const boardHost = $('#boardHost');
+    boardHost.addEventListener('mouseover', (e) => {
+      const card = e.target.closest('.task-card:not(.pr-card)');
+      if (card) setDependencyHighlight(card.dataset.number);
+    });
+    boardHost.addEventListener('mouseleave', () => setDependencyHighlight(null));
+    boardHost.addEventListener('focusin', (e) => {
+      const card = e.target.closest('.task-card:not(.pr-card)');
+      if (card) setDependencyHighlight(card.dataset.number);
+    });
+    boardHost.addEventListener('focusout', (e) => {
+      if (!boardHost.contains(e.relatedTarget)) setDependencyHighlight(null);
+    });
+    boardHost.addEventListener('click', (e) => {
+      const card = e.target.closest('.task-card:not(.pr-card)');
+      if (card) setDependencyHighlight(card.dataset.number);
     });
 
     $('#articlesHost').addEventListener('click', (e) => {
