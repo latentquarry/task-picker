@@ -1,0 +1,4 @@
+{
+  "projects": ["owner/repo"],
+  "default_project": "owner/repo"
+}

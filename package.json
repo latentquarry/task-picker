@@ -1,0 +1,9 @@
+{
+  "name": "task-picker",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Minimal browser-only GitHub task picker board.",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

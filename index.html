@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>task-picker</title>
+  <meta name="color-scheme" content="light">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <a class="brand" id="brandLink" href="#" aria-label="task-picker yenile">
+        <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+        <span>task-picker</span>
+      </a>
+      <span class="topbar-sep" aria-hidden="true">/</span>
+      <select id="projectSelect" class="ghost-select" aria-label="Proje seç"></select>
+      <button class="text-btn" id="addProjectBtn" type="button" title="Proje ekle" aria-label="Proje ekle">+</button>
+    </div>
+    <div class="topbar-right">
+      <span id="syncText" class="sync-text" aria-live="polite"></span>
+      <button class="icon-btn" id="syncBtn" type="button" title="Yenile" aria-label="Yenile">
+        <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.46-3.54M13 2.8v2.7h-2.7" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="icon-btn" id="settingsBtn" type="button" title="Ayarlar" aria-label="Ayarlar">
+        <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="2.1" fill="none" stroke="currentColor" stroke-width="1.25"/><path d="M8 1.8v1.5M8 12.7v1.5M1.8 8h1.5M12.7 8h1.5M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <section id="onboarding" class="onboarding" hidden>
+    <form id="onboardForm" class="onboard-card" autocomplete="off">
+      <h1>task-picker</h1>
+      <p class="muted">Tüm projelerin görev panosu. Bir GitHub reposu ekle; ekip, görevler ve son hareketler tek panelde gelsin.</p>
+      <label class="field">
+        <span>Repo</span>
+        <input id="onboardRepo" type="text" placeholder="owner/repo" spellcheck="false" required>
+      </label>
+      <label class="field">
+        <span>GitHub token <span class="muted">(private repolar için, opsiyonel)</span></span>
+        <input id="onboardToken" type="password" placeholder="github_pat_…" spellcheck="false">
+      </label>
+      <div id="onboardError" class="error-text" role="alert"></div>
+      <button class="btn primary" type="submit">Aç</button>
+      <p class="muted tiny">Token yalnızca bu tarayıcıda saklanır, sadece api.github.com’a gönderilir.</p>
+    </form>
+  </section>
+
+  <main id="app" class="page" hidden>
+    <div id="projectLine" class="project-line"></div>
+    <div id="boardHost"></div>
+  </main>
+
+  <div id="drawerRoot"></div>
+  <div id="modalRoot"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="core.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
