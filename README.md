@@ -1,53 +1,63 @@
-# task-picker
+# task-picker — latentquarry research panel
 
-Tüm projeler için minimal, sakin bir GitHub görev panosu. Tek sayfa, sıfır bağımlılık, build adımı yok; tarayıcıda çalışır (Linux, macOS, Windows).
+Araştırma grubunun görev, PR ve makale takibini tek sakin panelde toplayan küçük web uygulaması. Bağımlılık yok, build adımı yok; Node.js ile çalışır ve Docker/Caddy ile yayına alınabilir.
 
-**Canlı:** https://latentquarry.github.io/task-picker/
+**Canlı:** https://panel.latentquarry.dev
 
 ## Ne yapar?
 
-- Tek panelde ekip üyelerini GitHub avatarları ve isimleriyle gösterir; her üyenin altında üzerindeki görevler ve durumları (`hazır`, `devam ediyor`, `bloklu`) listelenir.
-- Üyeler GitHub collaborators / assignee / yorum yazarlarından otomatik çıkarılır; botlar gizlenir.
-- **Havuz** sütunu atanmamış görevleri gösterir: hazır olanlar üstte, bloklu olanlar altta soluk durumla.
-- Her görev kartında son yorumdan tek satır "ne yaptı" özeti görünür; karta tıklayınca açıklama, etiketler, son yorumlar ve GitHub linki açılır.
-- **Claim et**: token varsa kullanıcı kendini assignee yapar ve `Claiming: ...` yorumunu ekler. Token yoksa claim yorumunu panoya kopyalar.
-- Çoklu proje: üstteki seçiciden projeler arasında geçiş; Ayarlar'dan `owner/repo` ekle/kaldır.
-- **Yenile** GitHub issue'larını, yorumları, ekip listesini ve son commit'i yeniden çeker; üst satırda `branch · sha · commit mesajı` görünür.
+- **Giriş:** GitHub App ile OAuth. Sadece izinli repolara erişimi olan grup üyeleri girebilir; erişim token’ı tarayıcıya verilmez, sunucuda şifreli `HttpOnly` cookie içinde tutulur ve süresi dolmadan sunucu tarafından yenilenir.
+- **Görev panosu:** Issue’lar `phase-1` / `phase-2` / `phase-3` etiketlerine göre gruplanır; grup içinde issue numarasına göre sıralanır.
+  - **Havuz:** atanmamış güncel görevler; varsayılan olarak her gruptan ilk satır görünür, **“Tüm taskları görüntüle / Daralt”** ile tümü açılır.
+  - **PR’lar:** PR’lar açıldıkları andan itibaren (açık / taslak / merge oldu / kapalı) listelenir, branch bilgisi ve son hareketle birlikte takip edilir.
+  - **Ekip:** her üyenin üzerindeki görevler phase etiketiyle gruplanır.
+- **Görev detayı:** Ekranın ortasında büyük modal; açıklama, meta, assignee’ler, etiketler ve **Son hareketler** bulunur. Yorumlar dropdown olarak gelir; tek tek veya **Tümünü aç / Tümünü kapat** ile açılır.
+- **Assign:** Modal altından ekip üyelerinden biri seçilip görev atanabilir. **Birden fazla kişi aynı görevi assign edebilir**; kendini eklerken `Claiming:` yorumu da atılır.
+- **Makaleler:** `latentquarry/article-tracking` reposundaki `data/articles.json` ve `travel-route-agent/docs/article_analysis.md` faz tablosundan Phase 0–3 okuma listesi. Kartlarda PDF ve GitHub issue linkleri, P0/P1/P2 önceliği ve okundu durumu bulunur. **Okundu / Okunmadı işaretle** butonları makale issue’suna `/read` veya `/unread` yorumu ekler; mevcut `track-read.yml` workflow’u `data/articles.json`’ı günceller.
+- **Tema:** Açık, koyu (VS Code tarzı antrasit) ve koyu lacivert; seçim tarayıcıda saklanır.
+- **Güvenlik notu:** Sunucu yalnızca gerekli GitHub API çağrılarını yapar (okuma, yorum, assignee ekleme); repo/issue silme veya `main`’e yazma yetkisi yoktur. Panel hiçbir kişisel veriyi veya secret’ı repoda tutmaz.
 
-## Açma yolları
+## Geliştirme / çalıştırma
 
-1. **Tarayıcı:** yukarıdaki GitHub Pages adresini aç. İlk açılışta `owner/repo` yaz (private repo için token ekle).
-2. **Yerel:** `index.html` dosyasına çift tıkla; hiçbir kurulum gerekmez. İstersen basit bir statik sunucu:
-   - macOS / Linux: `python3 -m http.server 8080`
-   - Windows: `py -m http.server 8080`
-3. **Kendi kopyan:** repoyu fork'la veya klonla, `config.example.json` dosyasını `config.json` olarak kopyalayıp varsayılan projeleri yaz.
-
-URL parametresi: `?repo=owner/repo` aktif projeyi açar.
-
-## Token
-
-- Public repolar okuma için token istemez (saatte 60 API isteği).
-- Private repolar (veya claim/yorum yazmak) için Ayarlar'dan GitHub token gerekir (saatte 5000 istek).
-- Fine-grained token: Repository access → ilgili proje; Permissions → **Issues: Read and write**, **Metadata: Read**. Ekip arkadaş listesini görmek için kullanıcının repo erişimi olmalı.
-- Token sadece tarayıcının `localStorage` alanında saklanır ve yalnızca `https://api.github.com` adresine gider. Sunucu yoktur; token repoya asla yazılmaz.
-
-## Durum kuralları (etiketlerden)
-
-- `blocked` veya `status:blocked` etiketi → **bloklu**
-- Aksi halde assignee varsa → **devam ediyor**
-- Aksi halde açık issue → **hazır**
-
-Etiket adları özelleştirilebilir değil; her repo'da aynı basit kural çalışır: `status:ready`, `blocked` (opsiyonel), track/size/cu etiketleri sadece detayda görünür.
-
-## Test
+Gereken: Node.js 20+ (üretimde Node 24 alpine imajı kullanılır).
 
 ```bash
 node --test tests/*.test.js
+node --check server.js && node --check app.js && node --check core.js
 ```
+
+Yerelde çalıştırmak için `.env.example` dosyasını `.env` olarak kopyala ve doldur:
+
+- `BASE_URL`, `PORT`, `SITE_ADDRESS`
+- `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` (GitHub App)
+- `SESSION_SECRET` (`openssl rand -base64 48`)
+- `ALLOWED_REPOS` (virgülle ayrılmış `owner/repo` listesi)
+- opsiyonel: `ALLOWED_LOGINS`, `ARTICLE_REPO`, `ARTICLE_DOCS_REPO`, `ARTICLE_DOCS_PATH`
+
+```bash
+npm start
+```
+
+GitHub App ayarları:
+
+- Callback URL: `${BASE_URL}/auth/github/callback`
+- Repository permissions: **Issues: Read and write**, **Metadata: Read**, **Contents: Read**, **Pull requests: Read** (Administration/Contents write yok)
+- Repo erişimi: panelde gösterilecek repolar + `article-tracking` (makale takibi için)
+
+## Docker / yayın
+
+```bash
+docker compose up -d --build
+```
+
+Caddy, `SITE_ADDRESS` alan adı için HTTPS sertifikasını otomatik alır; uygulama sadece iç ağda `:3000` dinler. Sunucuda 80/443 açık, SSH key-only ve firewall aktif olmalıdır.
 
 ## Dosyalar
 
-- `index.html`, `styles.css` — tek panel arayüz
-- `core.js` — durum, gruplama, markdown, zaman yardımcıları (saf fonksiyonlar; test edilir)
-- `app.js` — GitHub REST API, render, drawer, settings, claim
-- `tests/core.test.js` — Node ile birim testleri
+- `server.js` — OAuth, oturum, GitHub API proxy’si, makale/assign uçları
+- `core.js` — saf yardımcılar (durum, phase gruplama, PR normalizasyonu, markdown, zaman)
+- `app.js` — panel arayüzü (görevler, PR’lar, makaleler, modal, tema)
+- `theme.js` — erken tema yükleme
+- `index.html`, `styles.css` — tek sayfa arayüz
+- `tests/core.test.js`, `tests/server.test.js` — Node birim testleri
+- `Dockerfile`, `docker-compose.yml`, `Caddyfile`, `.env.example` — yayın dosyaları

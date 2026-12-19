@@ -85,3 +85,55 @@ test('formatRelativeTime basic buckets', () => {
   assert.equal(Core.formatRelativeTime('2026-01-10T10:00:00Z', now), '2 sa önce');
   assert.equal(Core.formatRelativeTime('2026-01-08T12:00:00Z', now), '2 gün önce');
 });
+
+
+test('groupTasksByPhase groups by phase label, title tag fallback and Genel', () => {
+  const groups = Core.groupTasksByPhase([
+    { number: 1, title: '[Infra] Setup', labels: [] },
+    { number: 2, title: '[Phase 2] SFT', labels: ['phase-2'] },
+    { number: 3, title: '[Inference] Strategy', labels: ['phase-1', 'eval'] },
+    { number: 4, title: '[Phase 3] Train', labels: [] },
+    { number: 5, title: 'Plain task', labels: ['phase-1'] },
+  ]);
+  assert.deepEqual(groups.map((g) => g.label), ['Phase 1', 'Phase 2', 'Phase 3', 'Phase ?']);
+  assert.deepEqual(groups[0].tasks.map((t) => t.number), [3, 5]);
+  assert.deepEqual(groups[1].tasks.map((t) => t.number), [2]);
+  assert.deepEqual(groups[2].tasks.map((t) => t.number), [4]);
+  assert.deepEqual(groups[3].tasks.map((t) => t.number), [1]);
+
+  const unordered = Core.groupTasksByPhase([
+    { number: 30, title: '[Phase 3] C', labels: [] },
+    { number: 8, title: '[Phase 3] A', labels: [] },
+    { number: 22, title: '[Phase 3] B', labels: [] },
+  ]);
+  assert.deepEqual(unordered[0].tasks.map((t) => t.number), [8, 22, 30]);
+});
+
+
+test('normalizePullRequest derives PR status and attaches latest comments', () => {
+  const base = { number: 41, title: '[Phase 1] PR', state: 'open', draft: false, merged_at: null, updated_at: '2026-01-02T00:00:00Z', user: { login: 'a' } };
+  assert.equal(Core.normalizePullRequest(base, []).status, 'pr-open');
+  assert.equal(Core.normalizePullRequest({ ...base, draft: true }, []).statusText, 'taslak');
+  assert.equal(Core.normalizePullRequest({ ...base, merged_at: '2026-01-03T00:00:00Z', state: 'closed' }, []).status, 'pr-merged');
+  assert.equal(Core.normalizePullRequest({ ...base, state: 'closed' }, []).status, 'pr-closed');
+  const pr = Core.normalizePullRequest(base, [
+    { id: 1, body: 'old', created_at: '2026-01-01T00:00:00Z', user: { login: 'a' } },
+    { id: 2, body: 'new', created_at: '2026-01-02T00:00:00Z', user: { login: 'b' } },
+  ]);
+  assert.equal(pr.comments.length, 2);
+  assert.equal(pr.latestComment.body, 'new');
+});
+
+
+test('parseDependencies reads issue numbers from Dependencies section and blocked-by lines', () => {
+  assert.deepEqual(
+    Core.parseDependencies('## Goal\nUses #99\n\n## Dependencies\nBlocked by #19, #20 (and #9 tooling).\nNone else.'),
+    [19, 20, 9]
+  );
+  assert.deepEqual(
+    Core.parseDependencies('Some text\nBlocked by #30. Also depends on serving.'),
+    [30]
+  );
+  const normalized = Core.normalizeIssue({ number: 33, title: 'T', body: '## Dependencies\nBlocked by #30, #26', labels: [], assignees: [] }, {});
+  assert.deepEqual(normalized.dependencies, [30, 26]);
+});

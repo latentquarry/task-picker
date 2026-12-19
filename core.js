@@ -60,6 +60,38 @@
     };
   }
 
+  function parseDependencies(body) {
+    const text = String(body || '');
+    const nums = new Set();
+    const lines = text.split(/\r?\n/);
+    let inDeps = false;
+    for (const line of lines) {
+      if (/^##\s+/.test(line.trim())) {
+        inDeps = /^##\s+dependenc/i.test(line.trim());
+        continue;
+      }
+      if (!inDeps) continue;
+      const re = /#(\d+)/g;
+      let m;
+      while ((m = re.exec(line))) {
+        const n = Number(m[1]);
+        if (n) nums.add(n);
+      }
+    }
+    if (!nums.size) {
+      for (const line of lines) {
+        if (!/blocked by|depends on/i.test(line)) continue;
+        const re = /#(\d+)/g;
+        let m;
+        while ((m = re.exec(line))) {
+          const n = Number(m[1]);
+          if (n) nums.add(n);
+        }
+      }
+    }
+    return Array.from(nums);
+  }
+
   function normalizeIssue(raw, commentsByNumber) {
     const comments = (commentsByNumber && commentsByNumber[raw.number]) || [];
     const normalized = {
@@ -76,6 +108,7 @@
       comments_count: Number(raw.comments || 0),
       comments,
       latestComment: comments.length ? comments[0] : null,
+      dependencies: parseDependencies(raw.body || ''),
     };
     normalized.status = deriveStatus(normalized);
     normalized.statusText = STATUS_TEXT[normalized.status] || normalized.status;
@@ -231,6 +264,84 @@
     return { members: memberColumns, pool, counts, issues, byNumber, recentComments: allComments.slice(0, 20) };
   }
 
+  function phaseOfTask(task) {
+    const labels = labelNames(task || {});
+    for (const label of labels) {
+      const m = String(label).trim().match(/^phase[-\s]?(\d+)$/i);
+      if (m) return Number(m[1]);
+    }
+    const tag = parseTitle((task && task.title) || '').tag;
+    const m = tag.match(/^phase[-\s]?(\d+)$/i);
+    if (m) return Number(m[1]);
+    return null;
+  }
+
+  function groupTasksByPhase(tasks) {
+    const groups = new Map();
+    for (const task of tasks || []) {
+      const phase = phaseOfTask(task);
+      const isGeneral = phase == null;
+      const key = isGeneral ? 'general' : `phase-${phase}`;
+      if (!groups.has(key)) {
+        groups.set(key, {
+          key: isGeneral ? 'phase-unknown' : key,
+          label: isGeneral ? 'Phase ?' : `Phase ${phase}`,
+          order: isGeneral ? Number.MAX_SAFE_INTEGER : phase,
+          tasks: [],
+        });
+      }
+      groups.get(key).tasks.push(task);
+    }
+    const out = Array.from(groups.values()).sort((a, b) => a.order - b.order || a.label.localeCompare(b.label));
+    for (const group of out) {
+      group.tasks.sort((a, b) => Number(a.number || 0) - Number(b.number || 0));
+    }
+    return out;
+  }
+
+  const PR_STATUS_TEXT = {
+    'pr-open': 'açık',
+    'pr-draft': 'taslak',
+    'pr-merged': 'merge oldu',
+    'pr-closed': 'kapalı',
+  };
+
+  function derivePullStatus(pr) {
+    if (!pr) return 'pr-closed';
+    if (pr.merged_at) return 'pr-merged';
+    if (pr.state === 'closed') return 'pr-closed';
+    if (pr.draft) return 'pr-draft';
+    return 'pr-open';
+  }
+
+  function normalizePullRequest(raw, comments) {
+    const status = derivePullStatus(raw);
+    const list = (comments || []).slice().sort((a, b) => new Date(b.created_at || b.updated_at || 0) - new Date(a.created_at || a.updated_at || 0));
+    return {
+      kind: 'pr',
+      isPull: true,
+      number: raw.number,
+      title: String(raw.title || ''),
+      state: raw.state || 'open',
+      draft: Boolean(raw.draft),
+      merged_at: raw.merged_at || '',
+      created_at: raw.created_at || '',
+      updated_at: raw.updated_at || '',
+      html_url: String(raw.html_url || ''),
+      body: String(raw.body || ''),
+      user: normalizeUser(raw.user),
+      assignees: (raw.assignees || []).map(normalizeUser).filter(Boolean),
+      labels: labelNames(raw),
+      head: { ref: (raw.head && raw.head.ref) || '' },
+      base: { ref: (raw.base && raw.base.ref) || '' },
+      comments_count: Number(raw.comments || 0),
+      comments: list,
+      latestComment: list.length ? list[0] : null,
+      status,
+      statusText: PR_STATUS_TEXT[status] || status,
+    };
+  }
+
   function formatRelativeTime(iso, nowMs) {
     if (!iso) return '';
     const t = new Date(iso).getTime();
@@ -373,7 +484,13 @@
     stripMarkdown,
     groupComments,
     normalizeIssue,
+    parseDependencies,
     buildBoardModel,
+    phaseOfTask,
+    groupTasksByPhase,
+    PR_STATUS_TEXT,
+    derivePullStatus,
+    normalizePullRequest,
     STATUS_TEXT,
   };
 });

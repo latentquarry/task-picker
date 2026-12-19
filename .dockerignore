@@ -1,0 +1,8 @@
+.git
+tests
+.env
+*.local.env
+README.md
+HANDOFF.local.md
+server-login.sh
+server-add-key.sh

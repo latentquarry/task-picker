@@ -1,59 +1,60 @@
 <!doctype html>
-<html lang="tr">
+<html lang="tr" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>task-picker</title>
-  <meta name="color-scheme" content="light">
+  <title>latentquarry panel</title>
+  <meta name="color-scheme" content="light dark">
+  <script src="theme.js"></script>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-left">
-      <a class="brand" id="brandLink" href="#" aria-label="task-picker yenile">
+      <a class="brand" id="brandLink" href="#" aria-label="latentquarry panel yenile">
         <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
-        <span>task-picker</span>
+        <span>latentquarry</span>
       </a>
       <span class="topbar-sep" aria-hidden="true">/</span>
+      <nav class="view-tabs" aria-label="Bölüm">
+        <button class="view-tab is-active" id="tasksTab" type="button">Görevler</button>
+        <button class="view-tab" id="articlesTab" type="button">Makaleler</button>
+      </nav>
+      <span class="topbar-sep" id="projectSep" aria-hidden="true">/</span>
       <select id="projectSelect" class="ghost-select" aria-label="Proje seç"></select>
-      <button class="text-btn" id="addProjectBtn" type="button" title="Proje ekle" aria-label="Proje ekle">+</button>
     </div>
     <div class="topbar-right">
       <span id="syncText" class="sync-text" aria-live="polite"></span>
+      <button class="icon-btn" id="themeBtn" type="button" title="Tema değiştir" aria-label="Tema değiştir">
+        <svg class="theme-icon theme-icon-light" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="2.6" fill="none" stroke="currentColor" stroke-width="1.25"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M12.5 3.5l-1.1 1.1M4.6 11.4l-1.1 1.1" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg>
+        <svg class="theme-icon theme-icon-dark" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M12.8 9.9A5.2 5.2 0 0 1 6.1 3.2a5.4 5.4 0 1 0 6.7 6.7Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+        <svg class="theme-icon theme-icon-navy" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M10.7 9.7A4.5 4.5 0 0 1 6.3 5.3a4.8 4.8 0 1 0 4.4 4.4Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M12.2 3.1l.45 1.05 1.05.45-1.05.45-.45 1.05-.45-1.05-1.05-.45 1.05-.45Z" fill="currentColor"/></svg>
+      </button>
       <button class="icon-btn" id="syncBtn" type="button" title="Yenile" aria-label="Yenile">
         <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.46-3.54M13 2.8v2.7h-2.7" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
-      <button class="icon-btn" id="settingsBtn" type="button" title="Ayarlar" aria-label="Ayarlar">
-        <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="2.1" fill="none" stroke="currentColor" stroke-width="1.25"/><path d="M8 1.8v1.5M8 12.7v1.5M1.8 8h1.5M12.7 8h1.5M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg>
-      </button>
+      <span id="viewerChip" class="viewer-chip" hidden></span>
+      <button class="text-btn logout-btn" id="logoutBtn" type="button" title="Çıkış yap" hidden>çıkış</button>
     </div>
   </header>
 
-  <section id="onboarding" class="onboarding" hidden>
-    <form id="onboardForm" class="onboard-card" autocomplete="off">
-      <h1>task-picker</h1>
-      <p class="muted">Tüm projelerin görev panosu. Bir GitHub reposu ekle; ekip, görevler ve son hareketler tek panelde gelsin.</p>
-      <label class="field">
-        <span>Repo</span>
-        <input id="onboardRepo" type="text" placeholder="owner/repo" spellcheck="false" required>
-      </label>
-      <label class="field">
-        <span>GitHub token <span class="muted">(private repolar için, opsiyonel)</span></span>
-        <input id="onboardToken" type="password" placeholder="github_pat_…" spellcheck="false">
-      </label>
-      <div id="onboardError" class="error-text" role="alert"></div>
-      <button class="btn primary" type="submit">Aç</button>
-      <p class="muted tiny">Token yalnızca bu tarayıcıda saklanır, sadece api.github.com’a gönderilir.</p>
-    </form>
+  <section id="login" class="onboarding" hidden>
+    <div class="onboard-card login-card">
+      <h1>latentquarry panel</h1>
+      <p class="muted">Araştırma grubunun görev panosu. Ekip, görevler ve son hareketler tek panelde.</p>
+      <a class="btn primary login-btn" href="/auth/github">GitHub ile giriş yap</a>
+      <div id="loginError" class="error-text" role="alert"></div>
+      <p class="muted tiny">Sadece latentquarry üyeleri girebilir. Giriş GitHub App üzerinden yapılır; erişim token’ı tarayıcıya kaydedilmez.</p>
+    </div>
   </section>
 
   <main id="app" class="page" hidden>
     <div id="projectLine" class="project-line"></div>
     <div id="boardHost"></div>
+    <div id="articlesHost" class="articles-host" hidden></div>
   </main>
 
   <div id="drawerRoot"></div>
-  <div id="modalRoot"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="core.js"></script>

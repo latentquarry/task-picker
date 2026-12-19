@@ -1,9 +1,10 @@
 {
   "name": "task-picker",
   "private": true,
-  "version": "0.1.0",
-  "description": "Minimal browser-only GitHub task picker board.",
+  "version": "0.2.0",
+  "description": "Minimal research group panel for GitHub issues and activity.",
   "scripts": {
+    "start": "node server.js",
     "test": "node --test tests/*.test.js"
   }
 }
