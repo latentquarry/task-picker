@@ -137,3 +137,16 @@ test('parseDependencies reads issue numbers from Dependencies section and blocke
   const normalized = Core.normalizeIssue({ number: 33, title: 'T', body: '## Dependencies\nBlocked by #30, #26', labels: [], assignees: [] }, {});
   assert.deepEqual(normalized.dependencies, [30, 26]);
 });
+
+
+test('renderMarkdown renders safe <details> dropdowns and escapes malicious HTML', () => {
+  const md = 'Human summary **bold**\n\n<details>\n<summary>Detaylı AI çıktısı</summary>\n\n- item <script>alert(1)</script>\n\n```\n<details>\n```\n</details>';
+  const html = Core.renderMarkdown(md);
+  assert.ok(html.includes('<details class="md-details">'));
+  assert.ok(html.includes('<summary>Detaylı AI çıktısı</summary>'));
+  assert.ok(html.includes('</details>'));
+  assert.ok(!html.includes('<script>'));
+  assert.ok(html.includes('&lt;script&gt;'));
+  assert.ok(html.includes('&lt;details&gt;'));
+  assert.ok(html.includes('<strong>bold</strong>'));
+});

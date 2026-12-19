@@ -385,19 +385,19 @@
   function renderMarkdown(md) {
     const src = String(md || '').replace(/\r\n/g, '\n');
     if (!src.trim()) return '';
-    const lines = escapeHtml(src).split('\n');
+    const rawLines = src.split('\n');
     const out = [];
     let inCode = false;
     let listType = null;
+    let detailsDepth = 0;
     const closeList = () => {
       if (listType) {
         out.push(`</${listType}>`);
         listType = null;
       }
     };
-    for (const rawLine of lines) {
-      const line = rawLine.replace(/\s+$/, '');
-      if (/^```/.test(line)) {
+    for (const rawLine of rawLines) {
+      if (/^```/.test(rawLine)) {
         closeList();
         if (!inCode) {
           out.push('<pre><code>');
@@ -409,9 +409,37 @@
         continue;
       }
       if (inCode) {
-        out.push(line);
+        out.push(escapeHtml(rawLine));
         continue;
       }
+      const trimmedRaw = rawLine.trim();
+      const detailsOpen = trimmedRaw.match(/^<details(\s+open)?>\s*(?:<summary>(.*?)<\/summary>)?$/i);
+      if (detailsOpen) {
+        closeList();
+        const isOpen = Boolean(detailsOpen[1]);
+        out.push(`<details class="md-details"${isOpen ? ' open' : ''}>`);
+        detailsDepth += 1;
+        if (detailsOpen[2] !== undefined) out.push(`<summary>${renderInline(escapeHtml(detailsOpen[2]))}</summary>`);
+        continue;
+      }
+      if (/^<\/details>$/i.test(trimmedRaw)) {
+        closeList();
+        if (detailsDepth > 0) {
+          out.push('</details>');
+          detailsDepth -= 1;
+        }
+        continue;
+      }
+      if (/^<summary>/i.test(trimmedRaw)) {
+        const sm = trimmedRaw.match(/^<summary>(.*?)<\/summary>$/i);
+        if (sm) {
+          closeList();
+          out.push(`<summary>${renderInline(escapeHtml(sm[1]))}</summary>`);
+          continue;
+        }
+      }
+
+      const line = escapeHtml(rawLine).replace(/\s+$/, '');
       if (!line.trim()) {
         closeList();
         continue;
@@ -469,6 +497,10 @@
     }
     closeList();
     if (inCode) out.push('</code></pre>');
+    while (detailsDepth > 0) {
+      out.push('</details>');
+      detailsDepth -= 1;
+    }
     return out.join('\n');
   }
 

@@ -32,6 +32,7 @@
     articlesSeq: 0,
     articleBusy: new Set(),
     commentsAllOpen: false,
+    depPanel: null,
     drawerNumber: null,
     syncSeq: 0,
   };
@@ -391,6 +392,19 @@
     line.innerHTML = `<div class="stats">${stats}</div>${commitHtml}`;
   }
 
+  function cardAssigneesHtml(assignees) {
+    if (!assignees || !assignees.length) return '';
+    const MAX = 4;
+    const shown = assignees.slice(0, MAX);
+    const rest = assignees.length - MAX;
+    const names = assignees.map((a) => personName(a)).join(', ');
+    const avatars = shown.map((a) => avatarHtml(a, 'avatar-xs card-avatar')).join('');
+    const more = rest > 0
+      ? `<span class="avatar avatar-xs card-avatar avatar-more" aria-hidden="true">...</span>`
+      : '';
+    return `<div class="card-assignees" title="${Core.escapeHtml(names)}">${avatars}${more}</div>`;
+  }
+
   function taskCardHtml(issue, showTag) {
     const parsed = Core.parseTitle(issue.title);
     const latest = issue.latestComment;
@@ -406,12 +420,16 @@
           `<span class="activity-author">${Core.escapeHtml(personName(latest.user))}</span> ${Core.escapeHtml(snippet)}</div>`;
       }
     }
+    const assigneesHtml = cardAssigneesHtml(issue.assignees);
+    const foot = (activity || assigneesHtml)
+      ? `<div class="task-foot">${activity}${assigneesHtml}</div>`
+      : '';
     return `<article class="task-card s-${issue.status}" data-number="${issue.number}" tabindex="0" role="button" aria-label="${Core.escapeHtml(parsed.cleanTitle)}">` +
       `<div class="task-title">${Core.escapeHtml(parsed.cleanTitle)}</div>` +
       `<div class="task-meta">${depBadge}<span class="meta-sep">·</span><span class="status-dot"></span><span>${Core.escapeHtml(issue.statusText)}</span>` +
       `<span class="meta-sep">·</span><span>#${issue.number}</span>` +
       (showTag && parsed.tag ? `<span class="meta-sep">·</span><span class="task-tag">${Core.escapeHtml(parsed.tag)}</span>` : '') +
-      `</div>${activity}</article>`;
+      `</div>${foot}</article>`;
   }
 
   function memberColumnHtml(m) {
@@ -436,10 +454,11 @@
   const POOL_PREVIEW_PER_GROUP = 4;
 
   function poolSectionHtml(model) {
-    const pool = model.pool;
+    const pool = model.issues || [];
     const ready = pool.filter((p) => p.status === 'ready').length;
     const blocked = pool.filter((p) => p.status === 'blocked').length;
-    const sub = `${ready} hazır${blocked ? ` · ${blocked} bloklu` : ''}`;
+    const active = pool.filter((p) => p.status === 'active').length;
+    const sub = `${pool.length} görev · ${ready} hazır${blocked ? ` · ${blocked} bloklu` : ''}${active ? ` · ${active} devam` : ''}`;
     const groups = Core.groupTasksByPhase(pool);
     let tasksHtml = '';
     if (!pool.length) {
@@ -460,7 +479,7 @@
     const toggleBtn = pool.length
       ? `<button class="text-btn view-all-btn" id="toggleAllTasksBtn" type="button">${toggleLabel}</button>`
       : '';
-    return `<section class="pool-section" aria-label="Havuz">` +
+    return `<section class="pool-section" aria-label="Görevler">` +
       `<header class="member-head pool-head"><div class="pool-title">` +
       `<div class="member-info"><div class="member-name">Havuz</div>` +
       `<div class="member-sub">${Core.escapeHtml(sub)}</div></div></div>${toggleBtn}</header>` +
@@ -613,6 +632,7 @@
     state.view = nextView;
     safeSetStr(LS.view, nextView);
     closeDrawer();
+    closeDepPanel();
     render();
     if (nextView === 'articles') {
       if (state.viewer && !state.articles && !state.articlesLoading) loadArticles();
@@ -680,6 +700,7 @@
       if (!cards.has(num)) cards.set(num, el);
     }
     if (cards.size < 2) return;
+
     const boardRect = board.getBoundingClientRect();
     const width = board.clientWidth;
     const height = board.clientHeight;
@@ -687,25 +708,271 @@
     svg.setAttribute('width', String(width));
     svg.setAttribute('height', String(height));
 
-    const anchor = (rect, other) => {
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      const ox = other.left + other.width / 2;
-      const oy = other.top + other.height / 2;
-      const dx = ox - cx;
-      const dy = oy - cy;
-      if (Math.abs(dx) >= Math.abs(dy)) {
-        return {
-          x: (dx >= 0 ? rect.right : rect.left) - boardRect.left,
-          y: cy - boardRect.top,
-          side: dx >= 0 ? 'right' : 'left',
-        };
+    const CELL = 8;
+    const cols = Math.max(1, Math.ceil(width / CELL));
+    const rows = Math.max(1, Math.ceil(height / CELL));
+    const blocked = new Uint8Array(cols * rows);
+    const allCardEls = host.querySelectorAll('.task-card');
+    const obstacles = [];
+    for (const el of allCardEls) {
+      const r = el.getBoundingClientRect();
+      obstacles.push({
+        left: r.left - boardRect.left,
+        right: r.right - boardRect.left,
+        top: r.top - boardRect.top,
+        bottom: r.bottom - boardRect.top,
+      });
+    }
+    const PAD = 3;
+    for (const o of obstacles) {
+      const c0 = Math.max(0, Math.floor((o.left - PAD) / CELL));
+      const c1 = Math.min(cols - 1, Math.floor((o.right + PAD) / CELL));
+      const r0 = Math.max(0, Math.floor((o.top - PAD) / CELL));
+      const r1 = Math.min(rows - 1, Math.floor((o.bottom + PAD) / CELL));
+      for (let r = r0; r <= r1; r += 1) {
+        for (let c = c0; c <= c1; c += 1) {
+          const cx = c * CELL + CELL / 2;
+          const cy = r * CELL + CELL / 2;
+          if (cx > o.left - PAD && cx < o.right + PAD && cy > o.top - PAD && cy < o.bottom + PAD) {
+            blocked[r * cols + c] = 1;
+          }
+        }
       }
-      return {
-        x: cx - boardRect.left,
-        y: (dy >= 0 ? rect.bottom : rect.top) - boardRect.top,
-        side: dy >= 0 ? 'bottom' : 'top',
+    }
+
+    const cellCenter = (r, c) => ({ x: c * CELL + CELL / 2, y: r * CELL + CELL / 2 });
+    const isFree = (r, c) => r >= 0 && c >= 0 && r < rows && c < cols && !blocked[r * cols + c];
+
+    const nearestFree = (px, py) => {
+      const c0 = Math.max(0, Math.min(cols - 1, Math.floor(px / CELL)));
+      const r0 = Math.max(0, Math.min(rows - 1, Math.floor(py / CELL)));
+      if (isFree(r0, c0)) return { r: r0, c: c0 };
+      let best = null;
+      let bestD = Infinity;
+      for (let rad = 1; rad <= 9; rad += 1) {
+        for (let r = r0 - rad; r <= r0 + rad; r += 1) {
+          for (let c = c0 - rad; c <= c0 + rad; c += 1) {
+            if (!isFree(r, c)) continue;
+            const d = (r - r0) * (r - r0) + (c - c0) * (c - c0);
+            if (d < bestD) { bestD = d; best = { r, c }; }
+          }
+        }
+        if (best) break;
+      }
+      return best;
+    };
+
+    const pickPort = (rect, side) => {
+      const cx = (rect.left + rect.right) / 2;
+      const cy = (rect.top + rect.bottom) / 2;
+      const centerC = Math.max(0, Math.min(cols - 1, Math.floor(cx / CELL)));
+      const centerR = Math.max(0, Math.min(rows - 1, Math.floor(cy / CELL)));
+      const tryCell = (r, c) => {
+        if (!isFree(r, c)) return null;
+        const pt = cellCenter(r, c);
+        if (side === 'right' && pt.x <= rect.right + 1) return null;
+        if (side === 'left' && pt.x >= rect.left - 1) return null;
+        if (side === 'bottom' && pt.y <= rect.bottom + 1) return null;
+        if (side === 'top' && pt.y >= rect.top - 1) return null;
+        return { r, c, cell: pt };
       };
+      let found = null;
+      if (side === 'right' || side === 'left') {
+        const startC = side === 'right'
+          ? Math.floor((rect.right + 2) / CELL)
+          : Math.floor((rect.left - 2) / CELL);
+        const dir = side === 'right' ? 1 : -1;
+        for (let off = 0; off <= 3 && !found; off += 1) {
+          const r = centerR + (off % 2 === 0 ? (off / 2) : -(off + 1) / 2);
+          for (let step = 0; step < 5 && !found; step += 1) {
+            const c = startC + dir * step;
+            const cell = tryCell(r, c);
+            if (cell) found = cell;
+          }
+        }
+        if (found) {
+          const y = Math.max(rect.top + 2, Math.min(rect.bottom - 2, found.cell.y));
+          return {
+            start: { x: side === 'right' ? rect.right + 2 : rect.left - 2, y },
+            cell: found,
+            horizontal: true,
+          };
+        }
+      } else {
+        const startR = side === 'bottom'
+          ? Math.floor((rect.bottom + 2) / CELL)
+          : Math.floor((rect.top - 2) / CELL);
+        const dir = side === 'bottom' ? 1 : -1;
+        for (let off = 0; off <= 3 && !found; off += 1) {
+          const c = centerC + (off % 2 === 0 ? (off / 2) : -(off + 1) / 2);
+          for (let step = 0; step < 5 && !found; step += 1) {
+            const r = startR + dir * step;
+            const cell = tryCell(r, c);
+            if (cell) found = cell;
+          }
+        }
+        if (found) {
+          const x = Math.max(rect.left + 2, Math.min(rect.right - 2, found.cell.x));
+          return {
+            start: { x, y: side === 'bottom' ? rect.bottom + 2 : rect.top - 2 },
+            cell: found,
+            horizontal: false,
+          };
+        }
+      }
+      return null;
+    };
+
+    const findRoute = (s, t) => {
+      if (!s || !t) return null;
+      const N = cols * rows * 4;
+      const dist = new Float32Array(N);
+      dist.fill(Infinity);
+      const prev = new Int32Array(N);
+      prev.fill(-1);
+      const heap = [];
+      const push = (item) => {
+        heap.push(item);
+        let i = heap.length - 1;
+        while (i > 0) {
+          const par = (i - 1) >> 1;
+          if (heap[par][0] <= item[0]) break;
+          heap[i] = heap[par];
+          i = par;
+        }
+        heap[i] = item;
+      };
+      const pop = () => {
+        const top = heap[0];
+        const last = heap.pop();
+        if (heap.length) {
+          let i = 0;
+          while (true) {
+            const l = i * 2 + 1;
+            const rr = l + 1;
+            let m = i;
+            if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
+            if (rr < heap.length && heap[rr][0] < heap[m][0]) m = rr;
+            if (m === i) break;
+            heap[i] = heap[m];
+            i = m;
+          }
+          heap[i] = last;
+        }
+        return top;
+      };
+      const h = (r, c) => Math.abs(r - t.r) + Math.abs(c - t.c);
+      for (let d = 0; d < 4; d += 1) {
+        const st = ((s.r * cols + s.c) << 2) | d;
+        dist[st] = 0;
+        push([h(s.r, s.c), 0, st]);
+      }
+      const DR = [0, 1, 0, -1];
+      const DC = [1, 0, -1, 0];
+      let goal = -1;
+      while (heap.length) {
+        const item = pop();
+        const g = item[1];
+        const state = item[2];
+        if (g !== dist[state]) continue;
+        const cell = state >> 2;
+        const dir = state & 3;
+        const r = Math.floor(cell / cols);
+        const c = cell % cols;
+        if (r === t.r && c === t.c) { goal = state; break; }
+        for (let nd = 0; nd < 4; nd += 1) {
+          const nr = r + DR[nd];
+          const nc = c + DC[nd];
+          if (!isFree(nr, nc)) continue;
+          const isStart = r === s.r && c === s.c;
+          const ng = g + 1 + ((!isStart && nd !== dir) ? 0.6 : 0);
+          const ns = ((nr * cols + nc) << 2) | nd;
+          if (ng < dist[ns]) {
+            dist[ns] = ng;
+            prev[ns] = state;
+            push([ng + h(nr, nc), ng, ns]);
+          }
+        }
+      }
+      if (goal === -1) return null;
+      const cells = [];
+      let cur = goal;
+      let guard = 0;
+      while (cur !== -1 && guard < 100000) {
+        const cell = cur >> 2;
+        cells.push({ r: Math.floor(cell / cols), c: cell % cols });
+        cur = prev[cur];
+        guard += 1;
+      }
+      cells.reverse();
+      const uniq = [];
+      for (const p of cells) {
+        const last = uniq[uniq.length - 1];
+        if (!last || last.r !== p.r || last.c !== p.c) uniq.push(p);
+      }
+      return uniq;
+    };
+
+    const buildPathData = (points) => {
+      const cleaned = [];
+      for (const p of points) {
+        const last = cleaned[cleaned.length - 1];
+        if (last && Math.abs(last.x - p.x) < 0.5 && Math.abs(last.y - p.y) < 0.5) continue;
+        cleaned.push(p);
+      }
+      const simp = [];
+      for (let i = 0; i < cleaned.length; i += 1) {
+        const p = cleaned[i];
+        if (i > 0 && i < cleaned.length - 1) {
+          const a = simp[simp.length - 1];
+          const n = cleaned[i + 1];
+          const sameX = Math.abs(a.x - p.x) < 0.5 && Math.abs(p.x - n.x) < 0.5;
+          const sameY = Math.abs(a.y - p.y) < 0.5 && Math.abs(p.y - n.y) < 0.5;
+          if (sameX || sameY) continue;
+        }
+        simp.push(p);
+      }
+      if (simp.length < 2) return null;
+      const pts = [];
+      let d = `M ${simp[0].x.toFixed(1)} ${simp[0].y.toFixed(1)}`;
+      pts.push(simp[0]);
+      for (let i = 1; i < simp.length - 1; i += 1) {
+        const a = simp[i - 1];
+        const b = simp[i];
+        const c = simp[i + 1];
+        const len1 = Math.hypot(b.x - a.x, b.y - a.y);
+        const len2 = Math.hypot(c.x - b.x, c.y - b.y);
+        if (!len1 || !len2) continue;
+        const rad = Math.min(8, len1 / 2, len2 / 2);
+        const p1 = { x: b.x - ((b.x - a.x) / len1) * rad, y: b.y - ((b.y - a.y) / len1) * rad };
+        const p2 = { x: b.x + ((c.x - b.x) / len2) * rad, y: b.y + ((c.y - b.y) / len2) * rad };
+        d += ` L ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} Q ${b.x.toFixed(1)} ${b.y.toFixed(1)} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+        pts.push(p1, p2);
+      }
+      const last = simp[simp.length - 1];
+      d += ` L ${last.x.toFixed(1)} ${last.y.toFixed(1)}`;
+      pts.push(last);
+      let total = 0;
+      const segLens = [];
+      for (let i = 1; i < pts.length; i += 1) {
+        const len = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+        segLens.push(len);
+        total += len;
+      }
+      let target = total / 2;
+      let mx = pts[0].x;
+      let my = pts[0].y;
+      for (let i = 1; i < pts.length; i += 1) {
+        const len = segLens[i - 1];
+        if (target <= len || i === pts.length - 1) {
+          const frac = len ? Math.max(0, Math.min(1, target / len)) : 0;
+          mx = pts[i - 1].x + (pts[i].x - pts[i - 1].x) * frac;
+          my = pts[i - 1].y + (pts[i].y - pts[i - 1].y) * frac;
+          break;
+        }
+        target -= len;
+      }
+      return { d, mx, my };
     };
 
     const seen = new Set();
@@ -721,40 +988,61 @@
         seen.add(key);
         const r1 = src.getBoundingClientRect();
         const r2 = dst.getBoundingClientRect();
-        const a = anchor(r1, r2);
-        const b = anchor(r2, r1);
-        let d;
-        let mx;
-        let my;
-        if (a.side === 'left' || a.side === 'right') {
-          const c = Math.max(24, Math.min(80, Math.abs(b.x - a.x) / 2));
-          const c1x = a.x + (a.side === 'right' ? c : -c);
-          const c2x = b.x + (b.side === 'left' ? -c : c);
-          d = `M ${a.x.toFixed(1)} ${a.y.toFixed(1)} C ${c1x.toFixed(1)} ${a.y.toFixed(1)}, ${c2x.toFixed(1)} ${b.y.toFixed(1)}, ${b.x.toFixed(1)} ${b.y.toFixed(1)}`;
-          mx = 0.125 * a.x + 0.375 * c1x + 0.375 * c2x + 0.125 * b.x;
-          my = 0.5 * a.y + 0.5 * b.y;
-        } else {
-          const c = Math.max(24, Math.min(80, Math.abs(b.y - a.y) / 2));
-          const c1y = a.y + (a.side === 'bottom' ? c : -c);
-          const c2y = b.y + (b.side === 'top' ? -c : c);
-          d = `M ${a.x.toFixed(1)} ${a.y.toFixed(1)} C ${a.x.toFixed(1)} ${c1y.toFixed(1)}, ${b.x.toFixed(1)} ${c2y.toFixed(1)}, ${b.x.toFixed(1)} ${b.y.toFixed(1)}`;
-          mx = 0.5 * a.x + 0.5 * b.x;
-          my = 0.125 * a.y + 0.375 * c1y + 0.375 * c2y + 0.125 * b.y;
-        }
+        const o1 = { left: r1.left - boardRect.left, right: r1.right - boardRect.left, top: r1.top - boardRect.top, bottom: r1.bottom - boardRect.top };
+        const o2 = { left: r2.left - boardRect.left, right: r2.right - boardRect.left, top: r2.top - boardRect.top, bottom: r2.bottom - boardRect.top };
+        const c1x = (o1.left + o1.right) / 2;
+        const c1y = (o1.top + o1.bottom) / 2;
+        const c2x = (o2.left + o2.right) / 2;
+        const c2y = (o2.top + o2.bottom) / 2;
+        const overlapY = Math.min(o1.bottom, o2.bottom) - Math.max(o1.top, o2.top);
+        let side1;
+        let side2;
+        if (overlapY > 0) {
+          if (c2x >= c1x) { side1 = 'right'; side2 = 'left'; }
+          else { side1 = 'left'; side2 = 'right'; }
+        } else if (c2y >= c1y) { side1 = 'bottom'; side2 = 'top'; }
+        else { side1 = 'top'; side2 = 'bottom'; }
+        let port1 = pickPort(o1, side1);
+        let port2 = pickPort(o2, side2);
+        if (!port1) port1 = pickPort(o1, side1 === 'right' ? 'left' : (side1 === 'left' ? 'right' : (side1 === 'bottom' ? 'top' : 'bottom')));
+        if (!port2) port2 = pickPort(o2, side2 === 'right' ? 'left' : (side2 === 'left' ? 'right' : (side2 === 'bottom' ? 'top' : 'bottom')));
+        if (!port1 || !port2) continue;
+        const cells = findRoute({ r: port1.cell.r, c: port1.cell.c }, { r: port2.cell.r, c: port2.cell.c });
+        if (!cells || cells.length < 1) continue;
+        const cellPts = cells.map((p) => cellCenter(p.r, p.c));
+        const points = [port1.start];
+        if (port1.horizontal) points.push({ x: cellPts[0].x, y: port1.start.y });
+        else points.push({ x: port1.start.x, y: cellPts[0].y });
+        for (const p of cellPts) points.push(p);
+        const lastCell = cellPts[cellPts.length - 1];
+        if (port2.horizontal) points.push({ x: lastCell.x, y: port2.start.y });
+        else points.push({ x: port2.start.x, y: lastCell.y });
+        points.push(port2.start);
+        const data = buildPathData(points);
+        if (!data) continue;
+        const edge = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        edge.setAttribute('class', 'dep-edge');
+        edge.setAttribute('data-a', String(issue.number));
+        edge.setAttribute('data-b', String(depNum));
+        const hit = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        hit.setAttribute('d', data.d);
+        hit.setAttribute('class', 'dep-hit');
+        edge.appendChild(hit);
         const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        path.setAttribute('d', d);
+        path.setAttribute('d', data.d);
         path.setAttribute('class', 'dep-line');
         path.setAttribute('data-a', String(issue.number));
         path.setAttribute('data-b', String(depNum));
-        svg.appendChild(path);
+        edge.appendChild(path);
         const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-        dot.setAttribute('cx', mx.toFixed(1));
-        dot.setAttribute('cy', my.toFixed(1));
+        dot.setAttribute('cx', data.mx.toFixed(1));
+        dot.setAttribute('cy', data.my.toFixed(1));
         dot.setAttribute('r', '3');
         dot.setAttribute('class', 'dep-dot');
         dot.setAttribute('data-a', String(issue.number));
         dot.setAttribute('data-b', String(depNum));
-        svg.appendChild(dot);
+        edge.appendChild(dot);
+        svg.appendChild(edge);
       }
     }
   }
@@ -784,6 +1072,68 @@
     });
     svg.classList.add('has-highlight');
     cards.forEach((c) => c.classList.toggle('dep-highlight', related.has(String(c.dataset.number))));
+  }
+
+  function closeDepPanel() {
+    state.depPanel = null;
+    const root = $('#depPanelRoot');
+    if (root) root.innerHTML = '';
+  }
+
+  function openDepPanel(a, b) {
+    state.depPanel = { a: Number(a), b: Number(b) };
+    renderDepPanel();
+  }
+
+  function renderDepPanel() {
+    const root = $('#depPanelRoot');
+    if (!root) return;
+    if (!state.depPanel || !state.data || !state.data.model) {
+      root.innerHTML = '';
+      return;
+    }
+    const { a, b } = state.depPanel;
+    const source = state.data.model.byNumber.get(Number(a)) || state.data.model.byNumber.get(Number(b));
+    if (!source) {
+      closeDepPanel();
+      return;
+    }
+    const all = state.data.model.issues || [];
+    const deps = (source.dependencies || [])
+      .map((n) => state.data.model.byNumber.get(Number(n)))
+      .filter(Boolean)
+      .sort((x, y) => x.number - y.number);
+    const dependents = all
+      .filter((i) => (i.dependencies || []).includes(source.number))
+      .sort((x, y) => x.number - y.number);
+    const row = (issue, highlight) => {
+      const parsed = Core.parseTitle(issue.title);
+      return `<div class="dep-row${highlight ? ' is-highlight' : ''}" data-number="${issue.number}" tabindex="0" role="button">` +
+        `<span class="status-dot s-${issue.status}-dot"></span>` +
+        `<span class="dep-row-num">#${issue.number}</span>` +
+        `<span class="dep-row-title">${Core.escapeHtml(parsed.cleanTitle)}</span>` +
+        `<span class="dep-row-status">${Core.escapeHtml(issue.statusText)}</span></div>`;
+    };
+    const clickIsOutgoing = source.number === Number(a);
+    const depsHtml = deps.length
+      ? deps.map((i) => row(i, clickIsOutgoing && i.number === Number(b))).join('')
+      : '<p class="muted small">Bağımlı olduğu görev yok.</p>';
+    const dependentsHtml = dependents.length
+      ? dependents.map((i) => row(i, !clickIsOutgoing && i.number === Number(a))).join('')
+      : '<p class="muted small">Bu göreve bağımlı görev yok.</p>';
+    const parsedSource = Core.parseTitle(source.title);
+    root.innerHTML = `<aside class="dep-panel" role="dialog" aria-label="Bağımlılık listesi">` +
+      `<header class="dep-panel-head"><div class="dep-panel-title-wrap">` +
+      `<div class="section-label">Bağımlılık</div>` +
+      `<div class="dep-panel-title">#${source.number} ${Core.escapeHtml(parsedSource.cleanTitle)}</div>` +
+      `<div class="member-sub">Seçilen bağ: #${a} ↔ #${b}</div></div>` +
+      `<button class="icon-btn" id="closeDepPanelBtn" type="button" aria-label="Bağımlılık panelini kapat">` +
+      `<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M3.5 3.5l9 9m0-9l-9 9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>` +
+      `</button></header>` +
+      `<div class="dep-panel-body">` +
+      `<section><h3>Bağımlı olduğu görevler</h3>${depsHtml}</section>` +
+      `<section><h3>Bu göreve bağımlı olanlar</h3>${dependentsHtml}</section>` +
+      `</div></aside>`;
   }
 
   function renderBoard() {
@@ -818,6 +1168,8 @@
       if (state.data && state.viewer) renderDrawer();
       else closeDrawer();
     }
+    if (!state.viewer) closeDepPanel();
+    else renderDepPanel();
   }
 
   // ---------------- Drawer / task detail ----------------
@@ -1024,6 +1376,7 @@
       state.data = null;
       state.error = null;
       closeDrawer();
+      closeDepPanel();
       if (state.activeRepo) safeSetStr(LS.active, state.activeRepo);
       renderHeader();
       renderBoard();
@@ -1062,6 +1415,12 @@
       if (e.target.closest('#toggleAllTasksBtn')) {
         state.showAllPool = !state.showAllPool;
         renderBoard();
+        return;
+      }
+      const edge = e.target.closest('.dep-edge');
+      if (edge) {
+        e.stopPropagation();
+        openDepPanel(Number(edge.dataset.a), Number(edge.dataset.b));
         return;
       }
       const card = e.target.closest('.task-card');
@@ -1126,6 +1485,19 @@
     });
     $('#drawerRoot').addEventListener('change', (e) => {
       if (e.target.classList && e.target.classList.contains('assign-check')) updateAssignButton();
+    });
+
+    $('#depPanelRoot').addEventListener('click', (e) => {
+      if (e.target.closest('#closeDepPanelBtn')) { closeDepPanel(); return; }
+      const row = e.target.closest('.dep-row');
+      if (row) openDrawer(Number(row.dataset.number));
+    });
+    $('#depPanelRoot').addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const row = e.target.closest('.dep-row');
+      if (!row) return;
+      e.preventDefault();
+      openDrawer(Number(row.dataset.number));
     });
 
     let resizeTimer = null;
