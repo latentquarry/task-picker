@@ -788,19 +788,6 @@
 
     const cellCenter = (r, c) => ({ x: c * CELL + CELL / 2, y: r * CELL + CELL / 2 });
     const isFree = (r, c) => r >= 0 && c >= 0 && r < rows && c < cols && !blocked[r * cols + c];
-    const near = new Uint8Array(cols * rows);
-    for (let r = 0; r < rows; r += 1) {
-      for (let c = 0; c < cols; c += 1) {
-        if (blocked[r * cols + c]) continue;
-        let count = 0;
-        for (let dr = -1; dr <= 1; dr += 1) {
-          for (let dc = -1; dc <= 1; dc += 1) {
-            if ((dr || dc) && !isFree(r + dr, c + dc)) count += 1;
-          }
-        }
-        near[r * cols + c] = count;
-      }
-    }
 
     const nearestFree = (px, py) => {
       const c0 = Math.max(0, Math.min(cols - 1, Math.floor(px / CELL)));
@@ -945,7 +932,7 @@
           const nc = c + DC[nd];
           if (!isFree(nr, nc)) continue;
           const isStart = r === s.r && c === s.c;
-          const ng = g + 10 + ((!isStart && nd !== dir) ? 30 : 0) + near[nr * cols + nc] * 2;
+          const ng = g + 10 + ((!isStart && nd !== dir) ? 100 : 0);
           const ns = ((nr * cols + nc) << 2) | nd;
           if (ng < dist[ns]) {
             dist[ns] = ng;
@@ -1003,7 +990,7 @@
         const len1 = Math.hypot(b.x - a.x, b.y - a.y);
         const len2 = Math.hypot(c.x - b.x, c.y - b.y);
         if (!len1 || !len2) continue;
-        const rad = Math.min(15, len1 / 2, len2 / 2);
+        const rad = Math.min(5, len1 / 2, len2 / 2);
         const p1 = { x: b.x - ((b.x - a.x) / len1) * rad, y: b.y - ((b.y - a.y) / len1) * rad };
         const p2 = { x: b.x + ((c.x - b.x) / len2) * rad, y: b.y + ((c.y - b.y) / len2) * rad };
         d += ` L ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} Q ${b.x.toFixed(1)} ${b.y.toFixed(1)} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
