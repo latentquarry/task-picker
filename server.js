@@ -661,8 +661,8 @@ async function handleArticles(req, res, config) {
   if (!config.articleRepo) return sendJson(res, config, 503, { error: 'Makale reposu yapılandırılmamış.' });
   try {
     const [articlesText, analysisText] = await Promise.all([
-      ghText(session.token, 'GET', `/repos/${config.articleRepo}/contents/data/articles.json`),
-      ghText(session.token, 'GET', `/repos/${config.articleDocsRepo}/contents/${encodeURI(config.articleDocsPath)}`).catch(() => ''),
+      ghText(session.token, `/repos/${config.articleRepo}/contents/data/articles.json`),
+      ghText(session.token, `/repos/${config.articleDocsRepo}/contents/${encodeURI(config.articleDocsPath)}`).catch(() => ''),
     ]);
     let parsed;
     try { parsed = JSON.parse(articlesText); } catch (_) {

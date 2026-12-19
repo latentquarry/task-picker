@@ -826,8 +826,9 @@
     const findRoute = (s, t) => {
       if (!s || !t) return null;
       const N = cols * rows * 4;
-      const dist = new Float32Array(N);
-      dist.fill(Infinity);
+      const INF = 0x3fffffff;
+      const dist = new Int32Array(N);
+      dist.fill(INF);
       const prev = new Int32Array(N);
       prev.fill(-1);
       const heap = [];
@@ -861,7 +862,7 @@
         }
         return top;
       };
-      const h = (r, c) => Math.abs(r - t.r) + Math.abs(c - t.c);
+      const h = (r, c) => 10 * (Math.abs(r - t.r) + Math.abs(c - t.c));
       for (let d = 0; d < 4; d += 1) {
         const st = ((s.r * cols + s.c) << 2) | d;
         dist[st] = 0;
@@ -885,7 +886,7 @@
           const nc = c + DC[nd];
           if (!isFree(nr, nc)) continue;
           const isStart = r === s.r && c === s.c;
-          const ng = g + 1 + ((!isStart && nd !== dir) ? 0.6 : 0);
+          const ng = g + 10 + ((!isStart && nd !== dir) ? 5 : 0);
           const ns = ((nr * cols + nc) << 2) | nd;
           if (ng < dist[ns]) {
             dist[ns] = ng;
@@ -1074,6 +1075,15 @@
     cards.forEach((c) => c.classList.toggle('dep-highlight', related.has(String(c.dataset.number))));
   }
 
+  function depRowHtml(issue, highlight) {
+    const parsed = Core.parseTitle(issue.title);
+    return `<div class="dep-row task-dep-row${highlight ? ' is-highlight' : ''}" data-number="${issue.number}" tabindex="0" role="button">` +
+      `<span class="status-dot s-${issue.status}-dot"></span>` +
+      `<span class="dep-row-num">#${issue.number}</span>` +
+      `<span class="dep-row-title">${Core.escapeHtml(parsed.cleanTitle)}</span>` +
+      `<span class="dep-row-status">${Core.escapeHtml(issue.statusText)}</span></div>`;
+  }
+
   function closeDepPanel() {
     state.depPanel = null;
     const root = $('#depPanelRoot');
@@ -1106,20 +1116,12 @@
     const dependents = all
       .filter((i) => (i.dependencies || []).includes(source.number))
       .sort((x, y) => x.number - y.number);
-    const row = (issue, highlight) => {
-      const parsed = Core.parseTitle(issue.title);
-      return `<div class="dep-row${highlight ? ' is-highlight' : ''}" data-number="${issue.number}" tabindex="0" role="button">` +
-        `<span class="status-dot s-${issue.status}-dot"></span>` +
-        `<span class="dep-row-num">#${issue.number}</span>` +
-        `<span class="dep-row-title">${Core.escapeHtml(parsed.cleanTitle)}</span>` +
-        `<span class="dep-row-status">${Core.escapeHtml(issue.statusText)}</span></div>`;
-    };
     const clickIsOutgoing = source.number === Number(a);
     const depsHtml = deps.length
-      ? deps.map((i) => row(i, clickIsOutgoing && i.number === Number(b))).join('')
+      ? deps.map((i) => depRowHtml(i, clickIsOutgoing && i.number === Number(b))).join('')
       : '<p class="muted small">Bağımlı olduğu görev yok.</p>';
     const dependentsHtml = dependents.length
-      ? dependents.map((i) => row(i, !clickIsOutgoing && i.number === Number(a))).join('')
+      ? dependents.map((i) => depRowHtml(i, !clickIsOutgoing && i.number === Number(a))).join('')
       : '<p class="muted small">Bu göreve bağımlı görev yok.</p>';
     const parsedSource = Core.parseTitle(source.title);
     root.innerHTML = `<aside class="dep-panel" role="dialog" aria-label="Bağımlılık listesi">` +
@@ -1248,9 +1250,27 @@
       footerAction = '<span class="muted small">giriş gerekli</span>';
     }
 
+    let depsSectionHtml = '';
+    if (!isPr && state.data && state.data.model) {
+      const allIssues = state.data.model.issues || [];
+      const depsOut = (issue.dependencies || [])
+        .map((n) => state.data.model.byNumber.get(Number(n)))
+        .filter(Boolean)
+        .sort((x, y) => x.number - y.number);
+      const depsIn = allIssues
+        .filter((i) => (i.dependencies || []).includes(issue.number))
+        .sort((x, y) => x.number - y.number);
+      if (depsOut.length || depsIn.length) {
+        depsSectionHtml = `<section class="task-body-section task-deps-section"><h3>Bağımlılıklar</h3>` +
+          (depsOut.length ? `<div class="task-deps-group"><div class="member-sub">Bağımlı olduğu görevler</div><div class="dep-list">${depsOut.map((i) => depRowHtml(i, false)).join('')}</div></div>` : '') +
+          (depsIn.length ? `<div class="task-deps-group"><div class="member-sub">Bu göreve bağımlı olanlar</div><div class="dep-list">${depsIn.map((i) => depRowHtml(i, false)).join('')}</div></div>` : '') +
+          `</section>`;
+      }
+    }
     const bodyHtml = issue.body
       ? `<section class="task-body-section"><h3>Açıklama</h3><div class="md">${Core.renderMarkdown(issue.body)}</div></section>`
       : '';
+    const leftHtml = bodyHtml + depsSectionHtml;
     root.innerHTML = `<div class="drawer-backdrop" data-close-drawer></div>` +
       `<aside class="drawer task-modal" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">` +
       `<div class="drawer-top"><span class="repo-mini">${Core.escapeHtml(state.data.repo)}</span>` +
@@ -1263,7 +1283,7 @@
       (isPr && issue.head && issue.base && issue.head.ref ? `<span class="meta-sep">·</span><span class="pr-branch">${Core.escapeHtml(issue.head.ref)} → ${Core.escapeHtml(issue.base.ref)}</span>` : '') +
       `<span class="meta-sep">·</span><span>${Core.escapeHtml(Core.formatRelativeTime(issue.updated_at))} güncellendi</span></div>` +
       `<div class="task-people">${assigneeHtml}${labelsHtml}</div>` +
-      `<div class="task-modal-content ${issue.body ? '' : 'single'}">${bodyHtml}` +
+      `<div class="task-modal-content ${leftHtml ? '' : 'single'}">${leftHtml}` +
       `<section class="activity-block"><div class="activity-head"><h3>Son hareketler</h3>${commentsToggle}</div>${activityHtml}</section>` +
       `</div>` +
       `</div>` +
@@ -1470,6 +1490,11 @@
         details.forEach((d) => { d.open = anyClosed; });
         state.commentsAllOpen = anyClosed;
         commentsToggle.textContent = anyClosed ? 'Tümünü kapat' : 'Tümünü aç';
+        return;
+      }
+      const depRow = e.target.closest('.task-dep-row');
+      if (depRow) {
+        openDrawer(Number(depRow.dataset.number));
         return;
       }
       const assignBtn = e.target.closest('#assignBtn');

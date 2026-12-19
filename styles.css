@@ -1055,3 +1055,9 @@ body.view-articles #projectSelect {
 .dep-row-num { color: var(--muted); flex: 0 0 auto; font-size: 11.5px; }
 .dep-row-title { flex: 1; min-width: 0; line-height: 1.35; overflow-wrap: anywhere; }
 .dep-row-status { color: var(--muted); font-size: 10.5px; flex: 0 0 auto; white-space: nowrap; }
+
+/* Dependencies inside task detail modal */
+.task-deps-section { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.task-deps-group + .task-deps-group { margin-top: 12px; }
+.task-deps-group > .member-sub { margin-bottom: 5px; }
+.task-deps-section .dep-row { padding: 6px 8px; margin-bottom: 5px; font-size: 11.5px; }
