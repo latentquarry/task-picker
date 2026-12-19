@@ -314,6 +314,26 @@
     return 'pr-open';
   }
 
+  function linkedIssueNumbers(pr) {
+    const nums = new Set();
+    const body = String((pr && pr.body) || '');
+    const re = /(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+(#[\d\s,#]+)/gi;
+    let m;
+    while ((m = re.exec(body))) {
+      for (const part of m[1].match(/#(\d+)/g) || []) {
+        const n = Number(part.slice(1));
+        if (n > 0) nums.add(n);
+      }
+    }
+    const branch = String((pr && pr.head && pr.head.ref) || '');
+    const bm = branch.match(/(?:issue|issues)[-_/#]?(\d+)/i);
+    if (bm) {
+      const n = Number(bm[1]);
+      if (n > 0) nums.add(n);
+    }
+    return Array.from(nums);
+  }
+
   function normalizePullRequest(raw, comments) {
     const status = derivePullStatus(raw);
     const list = (comments || []).slice().sort((a, b) => new Date(b.created_at || b.updated_at || 0) - new Date(a.created_at || a.updated_at || 0));
@@ -334,6 +354,7 @@
       labels: labelNames(raw),
       head: { ref: (raw.head && raw.head.ref) || '' },
       base: { ref: (raw.base && raw.base.ref) || '' },
+      linkedIssues: linkedIssueNumbers(raw),
       comments_count: Number(raw.comments || 0),
       comments: list,
       latestComment: list.length ? list[0] : null,
@@ -522,6 +543,7 @@
     groupTasksByPhase,
     PR_STATUS_TEXT,
     derivePullStatus,
+    linkedIssueNumbers,
     normalizePullRequest,
     STATUS_TEXT,
   };

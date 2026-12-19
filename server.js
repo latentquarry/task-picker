@@ -439,7 +439,7 @@ async function getValidSession(req, res, config) {
 async function fetchOpenIssues(token, repo) {
   const all = [];
   for (let page = 1; page <= 5; page += 1) {
-    const batch = await gh(token, 'GET', `/repos/${repo}/issues?state=open&per_page=100&sort=updated&direction=desc&page=${page}`);
+    const batch = await gh(token, 'GET', `/repos/${repo}/issues?state=all&per_page=100&sort=updated&direction=desc&page=${page}`);
     if (!Array.isArray(batch)) break;
     for (const item of batch) {
       if (item && !item.pull_request) all.push(item);

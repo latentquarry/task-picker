@@ -33,6 +33,8 @@
     articleBusy: new Set(),
     commentsAllOpen: false,
     depPanel: null,
+    showMergedPrs: false,
+    relatedPrView: null,
     drawerNumber: null,
     syncSeq: 0,
   };
@@ -218,6 +220,19 @@
         .map((pr) => Core.normalizePullRequest(pr, commentsByNumber[pr.number] || []));
       const prByNumber = new Map();
       for (const pr of pulls) prByNumber.set(pr.number, pr);
+      const prByIssue = new Map();
+      const isActivePr = (pr) => pr.status === 'pr-open' || pr.status === 'pr-draft';
+      for (const pr of pulls) {
+        for (const n of pr.linkedIssues || []) {
+          const prev = prByIssue.get(n);
+          if (!prev) { prByIssue.set(n, pr); continue; }
+          const a1 = isActivePr(prev);
+          const a2 = isActivePr(pr);
+          if ((a2 && !a1) || (a2 === a1 && new Date(pr.updated_at || 0) > new Date(prev.updated_at || 0))) {
+            prByIssue.set(n, pr);
+          }
+        }
+      }
       const issueNums = new Set(model.issues.map((i) => i.number));
       const related = new Map();
       for (const i of model.issues) related.set(i.number, new Set());
@@ -236,6 +251,7 @@
         model,
         pulls,
         prByNumber,
+        prByIssue,
         dependencyCounts,
         latestCommit: latest,
         syncedAt: res.syncedAt || new Date().toISOString(),
@@ -378,7 +394,8 @@
     const c = model.counts;
     const stats = `<span class="stat"><span class="status-dot s-ready-dot"></span>${c.ready} hazır</span>` +
       `<span class="stat"><span class="status-dot s-blocked-dot"></span>${c.blocked} bloklu</span>` +
-      `<span class="stat"><span class="status-dot s-active-dot"></span>${c.active} devam</span>`;
+      `<span class="stat"><span class="status-dot s-active-dot"></span>${c.active} devam</span>` +
+      (c.done ? `<span class="stat"><span class="status-dot s-done-dot"></span>${c.done} bitti</span>` : '');
     let commitHtml = '';
     if (latestCommit && latestCommit.sha) {
       const sha = String(latestCommit.sha).slice(0, 7);
@@ -424,7 +441,11 @@
     const foot = (activity || assigneesHtml)
       ? `<div class="task-foot">${activity}${assigneesHtml}</div>`
       : '';
+    const doneCheck = issue.status === 'done'
+      ? '<span class="task-done-check" title="Tamamlandı" aria-label="Tamamlandı">✓</span>'
+      : '';
     return `<article class="task-card s-${issue.status}" data-number="${issue.number}" tabindex="0" role="button" aria-label="${Core.escapeHtml(parsed.cleanTitle)}">` +
+      doneCheck +
       `<div class="task-title">${Core.escapeHtml(parsed.cleanTitle)}</div>` +
       `<div class="task-meta">${depBadge}<span class="meta-sep">·</span><span class="status-dot"></span><span>${Core.escapeHtml(issue.statusText)}</span>` +
       `<span class="meta-sep">·</span><span>#${issue.number}</span>` +
@@ -458,8 +479,12 @@
     const ready = pool.filter((p) => p.status === 'ready').length;
     const blocked = pool.filter((p) => p.status === 'blocked').length;
     const active = pool.filter((p) => p.status === 'active').length;
-    const sub = `${pool.length} görev · ${ready} hazır${blocked ? ` · ${blocked} bloklu` : ''}${active ? ` · ${active} devam` : ''}`;
-    const groups = Core.groupTasksByPhase(pool);
+    const done = pool.filter((p) => p.status === 'done').length;
+    const sub = `${pool.length} görev · ${ready} hazır${blocked ? ` · ${blocked} bloklu` : ''}${active ? ` · ${active} devam` : ''}${done ? ` · ${done} bitti` : ''}`;
+    const groups = Core.groupTasksByPhase(pool).map((g) => ({
+      ...g,
+      tasks: g.tasks.slice().sort((a, b) => (a.status === 'done' ? 1 : 0) - (b.status === 'done' ? 1 : 0) || a.number - b.number),
+    }));
     let tasksHtml = '';
     if (!pool.length) {
       tasksHtml = '<div class="col-empty">havuz boş</div>';
@@ -649,6 +674,15 @@
   function prCardHtml(pr) {
     const parsed = Core.parseTitle(pr.title);
     const latest = pr.latestComment;
+    const peopleMap = new Map();
+    const addPerson = (u) => {
+      if (!u || !u.login) return;
+      const key = u.login.toLowerCase();
+      if (!peopleMap.has(key)) peopleMap.set(key, u);
+    };
+    for (const u of pr.assignees || []) addPerson(u);
+    addPerson(pr.user);
+    const peopleHtml = cardAssigneesHtml(Array.from(peopleMap.values()));
     let activity = '';
     if (latest && latest.user) {
       const snippet = Core.truncate(Core.stripMarkdown(latest.body), 78);
@@ -657,28 +691,40 @@
           `<span class="activity-author">${Core.escapeHtml(personName(latest.user))}</span> ${Core.escapeHtml(snippet)}</div>`;
       }
     }
+    const foot = (activity || peopleHtml)
+      ? `<div class="task-foot">${activity}${peopleHtml}</div>`
+      : '';
     const branch = pr.head && pr.base && pr.head.ref ? `${pr.head.ref} → ${pr.base.ref}` : '';
     return `<article class="task-card pr-card s-${pr.status}" data-number="${pr.number}" tabindex="0" role="button" aria-label="${Core.escapeHtml(parsed.cleanTitle)}">` +
       `<div class="task-title">${Core.escapeHtml(parsed.cleanTitle)}</div>` +
       `<div class="task-meta"><span class="status-dot"></span><span>${Core.escapeHtml(pr.statusText)}</span>` +
       `<span class="meta-sep">·</span><span>#${pr.number}</span>` +
       (branch ? `<span class="meta-sep">·</span><span class="pr-branch">${Core.escapeHtml(branch)}</span>` : '') +
-      `</div>${activity}</article>`;
+      `</div>${foot}</article>`;
   }
 
   function prSectionHtml() {
-    const pulls = (state.data && state.data.pulls) || [];
-    if (!pulls.length) return '';
+    const all = (state.data && state.data.pulls) || [];
+    if (!all.length) return '';
+    const active = all.filter((pr) => pr.status === 'pr-open' || pr.status === 'pr-draft');
+    const hidden = all.filter((pr) => pr.status !== 'pr-open' && pr.status !== 'pr-draft');
+    const list = state.showMergedPrs ? all.slice() : active.slice();
     const order = { 'pr-open': 0, 'pr-draft': 1, 'pr-merged': 2, 'pr-closed': 3 };
-    const sorted = pulls.slice().sort((a, b) => {
+    const sorted = list.sort((a, b) => {
       const d = (order[a.status] ?? 9) - (order[b.status] ?? 9);
       if (d) return d;
       return new Date(b.updated_at || 0) - new Date(a.updated_at || 0);
     });
+    const toggle = hidden.length
+      ? `<button class="text-btn merged-pr-toggle" id="toggleMergedPrsBtn" type="button">${state.showMergedPrs ? 'Mergelenenleri gizle' : `Mergelenenleri göster (${hidden.length})`}</button>`
+      : '';
+    const body = sorted.length
+      ? `<div class="pr-grid">${sorted.map(prCardHtml).join('')}</div>`
+      : '<div class="col-empty">Aktif PR yok.</div>';
     return `<section class="pr-section" aria-label="Pull request'ler">` +
       `<header class="section-head"><span class="section-label">PR'lar</span>` +
-      `<span class="member-sub">${sorted.length} PR</span></header>` +
-      `<div class="pr-grid">${sorted.map(prCardHtml).join('')}</div></section>`;
+      `<span class="member-sub">${active.length} aktif PR</span>${toggle}</header>` +
+      `${body}</section>`;
   }
 
   function drawDependencyLines() {
@@ -723,7 +769,7 @@
         bottom: r.bottom - boardRect.top,
       });
     }
-    const PAD = 3;
+    const PAD = 5;
     for (const o of obstacles) {
       const c0 = Math.max(0, Math.floor((o.left - PAD) / CELL));
       const c1 = Math.min(cols - 1, Math.floor((o.right + PAD) / CELL));
@@ -742,6 +788,19 @@
 
     const cellCenter = (r, c) => ({ x: c * CELL + CELL / 2, y: r * CELL + CELL / 2 });
     const isFree = (r, c) => r >= 0 && c >= 0 && r < rows && c < cols && !blocked[r * cols + c];
+    const near = new Uint8Array(cols * rows);
+    for (let r = 0; r < rows; r += 1) {
+      for (let c = 0; c < cols; c += 1) {
+        if (blocked[r * cols + c]) continue;
+        let count = 0;
+        for (let dr = -1; dr <= 1; dr += 1) {
+          for (let dc = -1; dc <= 1; dc += 1) {
+            if ((dr || dc) && !isFree(r + dr, c + dc)) count += 1;
+          }
+        }
+        near[r * cols + c] = count;
+      }
+    }
 
     const nearestFree = (px, py) => {
       const c0 = Math.max(0, Math.min(cols - 1, Math.floor(px / CELL)));
@@ -886,7 +945,7 @@
           const nc = c + DC[nd];
           if (!isFree(nr, nc)) continue;
           const isStart = r === s.r && c === s.c;
-          const ng = g + 10 + ((!isStart && nd !== dir) ? 5 : 0);
+          const ng = g + 10 + ((!isStart && nd !== dir) ? 30 : 0) + near[nr * cols + nc] * 2;
           const ns = ((nr * cols + nc) << 2) | nd;
           if (ng < dist[ns]) {
             dist[ns] = ng;
@@ -944,7 +1003,7 @@
         const len1 = Math.hypot(b.x - a.x, b.y - a.y);
         const len2 = Math.hypot(c.x - b.x, c.y - b.y);
         if (!len1 || !len2) continue;
-        const rad = Math.min(8, len1 / 2, len2 / 2);
+        const rad = Math.min(15, len1 / 2, len2 / 2);
         const p1 = { x: b.x - ((b.x - a.x) / len1) * rad, y: b.y - ((b.y - a.y) / len1) * rad };
         const p2 = { x: b.x + ((c.x - b.x) / len2) * rad, y: b.y + ((c.y - b.y) / len2) * rad };
         d += ` L ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} Q ${b.x.toFixed(1)} ${b.y.toFixed(1)} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
@@ -1195,6 +1254,84 @@
       `<div class="comment-body md">${Core.renderMarkdown(c.body)}</div></details>`;
   }
 
+  function relatedPrsForIssue(issueNumber) {
+    const pulls = (state.data && state.data.pulls) || [];
+    return pulls
+      .filter((pr) => (pr.linkedIssues || []).includes(Number(issueNumber)))
+      .sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0));
+  }
+
+  function renderRelatedPrView(root, issue) {
+    const related = relatedPrsForIssue(issue.number);
+    if (!related.length) {
+      state.relatedPrView = null;
+      renderDrawer();
+      return;
+    }
+    const wanted = state.relatedPrView && state.relatedPrView.prNumber;
+    const selected = related.find((pr) => pr.number === wanted) ||
+      related.find((pr) => pr.status === 'pr-open' || pr.status === 'pr-draft') ||
+      related[0];
+    state.relatedPrView = { issueNumber: issue.number, prNumber: selected.number };
+    const issueParsed = Core.parseTitle(issue.title);
+    const chain = related.map((pr, idx) => {
+      const p = Core.parseTitle(pr.title);
+      const sep = idx ? '<span class="related-pr-sep" aria-hidden="true">→</span>' : '';
+      return sep + `<button class="related-pr-block s-${pr.status}${pr.number === selected.number ? ' is-current' : ''}" type="button" data-number="${pr.number}" aria-label="PR #${pr.number} ${Core.escapeHtml(p.cleanTitle)}">` +
+        `<span class="rp-top"><span class="status-dot"></span><span class="rp-num">#${pr.number}</span><span class="rp-status">${Core.escapeHtml(pr.statusText)}</span></span>` +
+        `<span class="rp-title">${Core.escapeHtml(p.cleanTitle)}</span></button>`;
+    }).join('');
+    const parsed = Core.parseTitle(selected.title);
+    const labels = selected.labels.filter((l) => !['status:ready', 'blocked', 'status:blocked'].includes(l.toLowerCase()));
+    const labelsHtml = labels.length
+      ? `<div class="label-row">${labels.map((l) => `<span class="label">${Core.escapeHtml(l)}</span>`).join('')}</div>`
+      : '';
+    const pmap = new Map();
+    const addP = (u) => { if (u && u.login && !pmap.has(u.login.toLowerCase())) pmap.set(u.login.toLowerCase(), u); };
+    for (const u of selected.assignees || []) addP(u);
+    addP(selected.user);
+    const people = Array.from(pmap.values());
+    const assigneeHtml = people.length
+      ? `<div class="assignees">${people.map((a) => `<span class="assignee">${avatarHtml(a, 'avatar-xs')}<span>${Core.escapeHtml(personName(a))}</span></span>`).join('')}</div>`
+      : '';
+    const comments = selected.comments || [];
+    const commentsToggle = comments.length
+      ? `<button class="btn comments-toggle-btn" id="toggleCommentsBtn" type="button" title="Tüm AI çıktılarını aç">${state.commentsAllOpen ? 'Tümünü kapat' : 'Tümünü aç'}</button>`
+      : '';
+    const activityHtml = comments.length
+      ? comments.map(commentHtml).join('')
+      : '<p class="muted small">Henüz yorum yok.</p>';
+    const bodyHtml = selected.body
+      ? `<section class="task-body-section"><h3>Açıklama</h3><div class="md">${Core.renderMarkdown(selected.body)}</div></section>`
+      : '';
+    root.innerHTML = `<div class="drawer-backdrop" data-close-drawer></div>` +
+      `<aside class="drawer task-modal related-pr-modal" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">` +
+      `<div class="drawer-top"><button class="text-btn back-to-issue" id="backToIssueBtn" type="button">← #${issue.number}</button>` +
+      `<span class="repo-mini">${Core.escapeHtml(state.data.repo)}</span>` +
+      `<button class="icon-btn" data-close-drawer aria-label="Kapat">` +
+      `<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M3.5 3.5l9 9m0-9l-9 9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button></div>` +
+      `<div class="drawer-scroll">` +
+      `<div class="section-label">Related PR's · #${issue.number}</div>` +
+      `<h2 id="drawerTitle" class="drawer-title">${Core.escapeHtml(issueParsed.cleanTitle)}</h2>` +
+      `<div class="related-pr-chain" role="tablist" aria-label="Related pull requests">${chain}</div>` +
+      `<div class="related-pr-detail">` +
+      `<h2 class="drawer-title">${Core.escapeHtml(parsed.cleanTitle)}</h2>` +
+      `<div class="drawer-meta"><span class="status-pill s-${selected.status}"><span class="status-dot"></span>${Core.escapeHtml(selected.statusText)}</span>` +
+      `<span>#${selected.number}</span>${parsed.tag ? `<span class="meta-sep">·</span><span>${Core.escapeHtml(parsed.tag)}</span>` : ''}` +
+      (selected.head && selected.base && selected.head.ref ? `<span class="meta-sep">·</span><span class="pr-branch">${Core.escapeHtml(selected.head.ref)} → ${Core.escapeHtml(selected.base.ref)}</span>` : '') +
+      `<span class="meta-sep">·</span><span>${Core.escapeHtml(Core.formatRelativeTime(selected.updated_at))} güncellendi</span></div>` +
+      `<div class="task-people">${assigneeHtml}${labelsHtml}</div>` +
+      `<div class="task-modal-content ${bodyHtml ? '' : 'single'}">${bodyHtml}` +
+      `<section class="activity-block"><div class="activity-head"><h3>Son hareketler</h3>${commentsToggle}</div>${activityHtml}</section>` +
+      `</div></div>` +
+      `</div>` +
+      `<div class="drawer-footer"><a class="gh-link" href="${Core.escapeHtml(selected.html_url)}" target="_blank" rel="noopener noreferrer">GitHub’da aç ↗</a>` +
+      `<div class="claim-box"><span class="muted small">PR #${selected.number}</span></div></div></aside>`;
+    document.body.classList.add('drawer-open');
+    const closeBtn = $('.drawer .icon-btn', root);
+    if (closeBtn) closeBtn.focus({ preventScroll: true });
+  }
+
   function renderDrawer() {
     const root = $('#drawerRoot');
     if (!root) return;
@@ -1205,12 +1342,24 @@
     }
     const parsed = Core.parseTitle(issue.title);
     const isPr = Boolean(issue.isPull);
+    if (!isPr && state.relatedPrView && state.relatedPrView.issueNumber === issue.number) {
+      renderRelatedPrView(root, issue);
+      return;
+    }
     const labels = issue.labels.filter((l) => !['status:ready', 'blocked', 'status:blocked'].includes(l.toLowerCase()));
     const labelsHtml = labels.length
       ? `<div class="label-row">${labels.map((l) => `<span class="label">${Core.escapeHtml(l)}</span>`).join('')}</div>`
       : '';
-    const assigneeHtml = issue.assignees.length
-      ? `<div class="assignees">${issue.assignees.map((a) => `<span class="assignee">${avatarHtml(a, 'avatar-xs')}<span>${Core.escapeHtml(personName(a))}</span></span>`).join('')}</div>`
+    let peopleForCard = issue.assignees || [];
+    if (isPr) {
+      const pmap = new Map();
+      const addP = (u) => { if (u && u.login && !pmap.has(u.login.toLowerCase())) pmap.set(u.login.toLowerCase(), u); };
+      for (const u of issue.assignees || []) addP(u);
+      addP(issue.user);
+      peopleForCard = Array.from(pmap.values());
+    }
+    const assigneeHtml = peopleForCard.length
+      ? `<div class="assignees">${peopleForCard.map((a) => `<span class="assignee">${avatarHtml(a, 'avatar-xs')}<span>${Core.escapeHtml(personName(a))}</span></span>`).join('')}</div>`
       : (isPr ? '' : '<div class="assignees muted">atanmamış</div>');
     const comments = issue.comments || [];
     const commentsToggle = comments.length
@@ -1219,10 +1368,17 @@
     const activityHtml = comments.length
       ? comments.map(commentHtml).join('')
       : '<p class="muted small">Henüz yorum yok.</p>';
+    const relatedPrs = !isPr ? relatedPrsForIssue(issue.number) : [];
+    const relatedTrigger = relatedPrs.length
+      ? `<button class="related-pr-trigger" id="relatedPrTrigger" type="button" title="Go to related PR's" aria-label="Go to related PR's">` +
+        `<span class="related-pr-label">Go to related PR's</span><span class="related-pr-arrow" aria-hidden="true">→</span></button>`
+      : '';
 
     let footerAction = '';
     if (isPr) {
       footerAction = '<span class="muted small">pull request</span>';
+    } else if (issue.status === 'done') {
+      footerAction = '<span class="muted small">tamamlandı ✓</span>';
     } else if (state.viewer) {
       const memberMap = new Map();
       const addMember = (u) => {
@@ -1288,7 +1444,7 @@
       `</div>` +
       `</div>` +
       `<div class="drawer-footer"><a class="gh-link" href="${Core.escapeHtml(issue.html_url)}" target="_blank" rel="noopener noreferrer">GitHub’da aç ↗</a>` +
-      `<div class="claim-box">${footerAction}</div></div></aside>`;
+      `<div class="claim-box">${footerAction}</div></div>${relatedTrigger}</aside>`;
 
     document.body.classList.add('drawer-open');
     const closeBtn = $('.drawer .icon-btn', root);
@@ -1298,11 +1454,13 @@
   function openDrawer(number) {
     state.drawerNumber = Number(number);
     state.commentsAllOpen = false;
+    state.relatedPrView = null;
     renderDrawer();
   }
 
   function closeDrawer() {
     state.drawerNumber = null;
+    state.relatedPrView = null;
     const root = $('#drawerRoot');
     if (root) root.innerHTML = '';
     document.body.classList.remove('drawer-open');
@@ -1437,6 +1595,11 @@
         renderBoard();
         return;
       }
+      if (e.target.closest('#toggleMergedPrsBtn')) {
+        state.showMergedPrs = !state.showMergedPrs;
+        renderBoard();
+        return;
+      }
       const edge = e.target.closest('.dep-edge');
       if (edge) {
         e.stopPropagation();
@@ -1483,6 +1646,32 @@
 
     $('#drawerRoot').addEventListener('click', (e) => {
       if (e.target.closest('[data-close-drawer]')) { closeDrawer(); return; }
+      if (e.target.closest('#relatedPrTrigger')) {
+        const current = findIssue(state.drawerNumber);
+        if (current) {
+          const related = relatedPrsForIssue(current.number);
+          const active = related.find((pr) => pr.status === 'pr-open' || pr.status === 'pr-draft') || related[0];
+          if (active) {
+            state.relatedPrView = { issueNumber: current.number, prNumber: active.number };
+            state.commentsAllOpen = false;
+            renderDrawer();
+          }
+        }
+        return;
+      }
+      if (e.target.closest('#backToIssueBtn')) {
+        state.relatedPrView = null;
+        state.commentsAllOpen = false;
+        renderDrawer();
+        return;
+      }
+      const prBlock = e.target.closest('.related-pr-block');
+      if (prBlock && state.relatedPrView) {
+        state.relatedPrView = { issueNumber: state.relatedPrView.issueNumber, prNumber: Number(prBlock.dataset.number) };
+        state.commentsAllOpen = false;
+        renderDrawer();
+        return;
+      }
       const commentsToggle = e.target.closest('#toggleCommentsBtn');
       if (commentsToggle) {
         const details = Array.from(document.querySelectorAll('#drawerRoot details.comment-dropdown'));

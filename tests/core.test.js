@@ -150,3 +150,9 @@ test('renderMarkdown renders safe <details> dropdowns and escapes malicious HTML
   assert.ok(html.includes('&lt;details&gt;'));
   assert.ok(html.includes('<strong>bold</strong>'));
 });
+
+
+test('linkedIssueNumbers reads Closes/Fixes and issue branch names', () => {
+  assert.deepEqual(Core.linkedIssueNumbers({ body: 'Closes #40\nFixes #12, #13', head: { ref: 'exp/issue-40-baselines' } }), [40, 12, 13]);
+  assert.deepEqual(Core.linkedIssueNumbers({ body: 'no refs', head: { ref: 'docs/foo' } }), []);
+});
