@@ -441,12 +441,18 @@
     const foot = (activity || assigneesHtml)
       ? `<div class="task-foot">${activity}${assigneesHtml}</div>`
       : '';
-    const doneCheck = issue.status === 'done'
-      ? '<span class="task-done-check" title="Tamamlandı" aria-label="Tamamlandı">✓</span>'
-      : '';
-    const assignStateClass = issue.status === 'done' ? '' : (issue.assignees.length ? ' is-assigned' : ' is-unassigned');
-    return `<article class="task-card s-${issue.status}${assignStateClass}" data-number="${issue.number}" tabindex="0" role="button" aria-label="${Core.escapeHtml(parsed.cleanTitle)}">` +
-      doneCheck +
+    const checkSvg = '<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M3.3 8.4l2.7 2.7 6.5-6.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const clockSvg = '<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><circle cx="8" cy="8" r="5.1" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 5.1v3.1l2.1 1.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    let stateMark;
+    if (issue.status === 'done') {
+      stateMark = `<span class="task-state-mark state-done" title="Tamamlandı" aria-label="Tamamlandı">${checkSvg}</span>`;
+    } else if ((issue.assignees || []).length) {
+      stateMark = `<span class="task-state-mark state-assigned" title="Atanmış — bekliyor" aria-label="Atanmış, bekliyor">${clockSvg}</span>`;
+    } else {
+      stateMark = '<span class="task-state-mark state-unassigned" title="Atanmamış — claim edilebilir" aria-label="Atanmamış"><span class="state-dot-core"></span></span>';
+    }
+    return `<article class="task-card s-${issue.status}" data-number="${issue.number}" tabindex="0" role="button" aria-label="${Core.escapeHtml(parsed.cleanTitle)}">` +
+      stateMark +
       `<div class="task-title">${Core.escapeHtml(parsed.cleanTitle)}</div>` +
       `<div class="task-meta">${depBadge}<span class="meta-sep">·</span><span class="status-dot"></span><span>${Core.escapeHtml(issue.statusText)}</span>` +
       `<span class="meta-sep">·</span><span>#${issue.number}</span>` +
