@@ -446,6 +446,8 @@
     let stateMark;
     if (issue.status === 'done') {
       stateMark = `<span class="task-state-mark state-done" title="Tamamlandı" aria-label="Tamamlandı">${checkSvg}</span>`;
+    } else if (issue.status === 'blocked') {
+      stateMark = '<span class="task-state-mark state-blocked" title="Bloklu" aria-label="Bloklu"><span class="state-bang">!</span></span>';
     } else if ((issue.assignees || []).length) {
       stateMark = `<span class="task-state-mark state-assigned" title="Atanmış — bekliyor" aria-label="Atanmış, bekliyor">${clockSvg}</span>`;
     } else {
