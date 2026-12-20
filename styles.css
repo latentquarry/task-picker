@@ -1234,47 +1234,35 @@ body.view-articles #projectSelect {
 
 .task-card.dep-highlight { border-color: var(--accent); }
 
-/* Top-right circular state marks: done check, assigned blue waiting clock, unassigned attention dot */
-.task-card:not(.pr-card) .task-title { padding-right: 24px; }
+/* Subtle top-right state marks (no badge circles) */
+.task-card:not(.pr-card) .task-title { padding-right: 21px; }
 .task-state-mark {
   position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
+  top: 9px;
+  right: 10px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   color: var(--muted);
-  background: var(--panel);
-  border: 1.5px solid var(--line-strong);
-  box-sizing: border-box;
+  background: none;
+  border: 0;
+  box-shadow: none;
   pointer-events: none;
   line-height: 1;
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.72;
 }
-.task-state-mark.state-done {
-  color: var(--done-green);
-  border-color: var(--done-green);
-  background: var(--panel);
-}
-.task-state-mark.state-blocked {
-  color: var(--blocked);
-  border-color: var(--blocked);
-  background: var(--panel);
-}
-.state-bang { font-size: 11px; font-weight: 700; line-height: 1; }
+.task-state-mark.state-done { color: var(--done-green); }
+.task-state-mark.state-blocked { color: var(--blocked); }
 .task-state-mark.state-assigned {
   color: var(--active);
-  border-color: var(--active);
-  background: var(--panel);
+  font-size: 13px;
+  letter-spacing: 1px;
+  line-height: 0.6;
+  opacity: 0.75;
 }
-.task-state-mark.state-unassigned {
-  color: #1f2328;
-  border-color: var(--ready);
-  background: var(--ready);
-  box-shadow: 0 0 0 3px var(--unassigned-halo, rgba(217, 154, 0, 0.18));
-}
+.task-state-mark.state-unassigned { color: var(--ready); opacity: 0.8; }
 .state-dot-core {
   width: 5px;
   height: 5px;

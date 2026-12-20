@@ -441,15 +441,14 @@
     const foot = (activity || assigneesHtml)
       ? `<div class="task-foot">${activity}${assigneesHtml}</div>`
       : '';
-    const checkSvg = '<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M3.3 8.4l2.7 2.7 6.5-6.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    const clockSvg = '<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><circle cx="8" cy="8" r="5.1" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 5.1v3.1l2.1 1.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const checkSvg = '<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M3.3 8.4l2.7 2.7 6.5-6.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     let stateMark;
     if (issue.status === 'done') {
       stateMark = `<span class="task-state-mark state-done" title="Tamamlandı" aria-label="Tamamlandı">${checkSvg}</span>`;
     } else if (issue.status === 'blocked') {
-      stateMark = '<span class="task-state-mark state-blocked" title="Bloklu" aria-label="Bloklu"><span class="state-bang">!</span></span>';
+      stateMark = '<span class="task-state-mark state-blocked" title="Bloklu" aria-label="Bloklu">!</span>';
     } else if ((issue.assignees || []).length) {
-      stateMark = `<span class="task-state-mark state-assigned" title="Atanmış — bekliyor" aria-label="Atanmış, bekliyor">${clockSvg}</span>`;
+      stateMark = '<span class="task-state-mark state-assigned" title="Atanmış — bekliyor" aria-label="Atanmış, bekliyor">…</span>';
     } else {
       stateMark = '<span class="task-state-mark state-unassigned" title="Atanmamış — claim edilebilir" aria-label="Atanmamış"><span class="state-dot-core"></span></span>';
     }
