@@ -1159,10 +1159,9 @@
   }
 
   function depListHtml(issues, isHighlight) {
-    return `<div class="dep-list">` + (issues || []).map((issue, idx) => {
+    return `<div class="dep-list">` + (issues || []).map((issue) => {
       const highlight = typeof isHighlight === 'function' ? Boolean(isHighlight(issue)) : false;
-      const connector = idx > 0 ? '<span class="dep-link-connector" aria-hidden="true"></span>' : '';
-      return connector + depRowHtml(issue, highlight);
+      return depRowHtml(issue, highlight);
     }).join('') + `</div>`;
   }
 

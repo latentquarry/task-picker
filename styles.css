@@ -1209,8 +1209,8 @@ body.view-articles #projectSelect {
   content: '';
   position: absolute;
   left: 5px;
-  top: 12px;
-  bottom: 12px;
+  top: 17px;
+  bottom: 23px;
   width: 1px;
   background: var(--line-strong);
 }
@@ -1227,30 +1227,10 @@ body.view-articles #projectSelect {
 .dep-list > .dep-row::after {
   content: '';
   position: absolute;
-  left: -15px;
+  left: -14px;
   top: 14px;
   width: 6px;
   height: 6px;
-  border-radius: 50%;
-  background: var(--panel);
-  border: 1px solid var(--faint);
-}
-.dep-link-connector {
-  display: block;
-  position: relative;
-  height: 7px;
-  margin-left: 4px;
-  width: 1px;
-  background: var(--line-strong);
-  flex: 0 0 auto;
-}
-.dep-link-connector::after {
-  content: '';
-  position: absolute;
-  left: -2px;
-  top: 1px;
-  width: 5px;
-  height: 5px;
   border-radius: 50%;
   background: var(--panel);
   border: 1px solid var(--faint);
