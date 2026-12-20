@@ -112,9 +112,14 @@ test('parseArticleAnalysis extracts phases and priorities from article_analysis.
   const md = [
     '| # | Makale | PDF | Faz | Karar | Öncelik | Gerekçe |',
     '|---|---|---|---|---|---|---|',
-    '| `#17` | τ-bench | `papers/x.pdf` | Faz 0 | Kesinlikle Okunmalı | **P0** | reason |',
+    '| `#17` | τ-bench | `papers/x.pdf` | Faz 0 | Kesinlikle Okunmalı | **P0** | **Önemli** gerekçe |',
     '| `#13` | DeepSeek-R1 | `papers/y.pdf` | Faz 2 / 3 | Kesinlikle Okunmalı | **P1** | reason |',
     '| `#1` | Attention | `papers/z.pdf` | Atla | Atlanmalı | Atla | reason |',
+    '### FAZ 0 — Sandbox & Baseline',
+    '#### `#17` — τ-bench — **P0 | Kesinlikle Okunmalı**',
+    '- **Okunacak Bölümler:** `Sec. 3` and `Sec. 4`.',
+    '- **Somut Mühendislik Kararı:**',
+    '  - `configs/eval/zero_shot.yaml`: use `pass^k`.',
   ].join('\n');
   const parsed = Server.parseArticleAnalysis(md);
   assert.deepEqual(parsed.phasesByNumber[17], ['Phase 0']);
@@ -122,4 +127,9 @@ test('parseArticleAnalysis extracts phases and priorities from article_analysis.
   assert.equal(parsed.phasesByNumber[1], undefined);
   assert.equal(parsed.priorityByNumber[17], 'P0');
   assert.equal(parsed.priorityByNumber[13], 'P1');
+  assert.equal(parsed.summaryByNumber[17].decision, 'Kesinlikle Okunmalı');
+  assert.equal(parsed.summaryByNumber[17].reason, 'Önemli gerekçe');
+  assert.equal(parsed.phaseTitles['Phase 0'], 'Sandbox & Baseline');
+  assert.deepEqual(parsed.detailsByNumber[17].map((s) => s.heading), ['Okunacak Bölümler', 'Somut Mühendislik Kararı']);
+  assert.ok(parsed.detailsByNumber[17][0].body.includes('Sec. 3'));
 });

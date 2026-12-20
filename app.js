@@ -26,6 +26,7 @@
     view: 'tasks',
     articles: null,
     articlesPhases: [],
+    articlePhaseTitles: {},
     articlesLoading: false,
     articlesError: null,
     articlesSyncedAt: '',
@@ -554,10 +555,23 @@
       ? `<a class="article-link" href="${Core.escapeHtml(a.issue_url)}" target="_blank" rel="noopener noreferrer">#${a.number} ↗</a>`
       : '';
     const busy = state.articleBusy.has(Number(a.number));
+    const decision = a.decision
+      ? `<span class="article-decision">${Core.escapeHtml(a.decision)}</span>`
+      : '';
+    const reason = a.reason
+      ? `<p class="article-reason">${Core.escapeHtml(a.reason)}</p>`
+      : '';
+    const guideHtml = a.guide && a.guide.length
+      ? `<details class="article-guide"><summary>Okuma rehberi</summary><div class="article-guide-body">` +
+        a.guide.map((sec) => `<div class="guide-section"><div class="guide-heading">${Core.escapeHtml(sec.heading)}</div>` +
+          `<div class="md guide-md">${Core.renderMarkdown(sec.body)}</div></div>`).join('') +
+        `</div></details>`
+      : '';
     return `<article class="article-card${read ? ' is-read' : ''}">` +
-      `<div class="article-top"><span class="article-read-dot" aria-hidden="true"></span>${prio}` +
+      `<div class="article-top"><span class="article-read-dot" aria-hidden="true"></span>${prio}${decision}` +
       `<span class="article-meta">${Core.escapeHtml(authors)}</span></div>` +
       `<h3 class="article-title">${Core.escapeHtml(a.title)}</h3>` +
+      reason + guideHtml +
       `<div class="article-footer"><div class="article-links">${pdf}${issue}</div>` +
       `<button class="btn article-read-btn${read ? '' : ' primary'}" type="button" data-number="${a.number}" data-read="${read ? 'false' : 'true'}"${busy ? ' disabled' : ''}>${busy ? '…' : (read ? 'Okunmadı işaretle' : 'Okundu işaretle')}</button></div>` +
       (readCount ? `<div class="article-readers">${readCount} kişi okudu${read ? ' · sende ✓' : ''}</div>` : '') +
@@ -587,8 +601,11 @@
       const list = state.articles.filter((a) => (a.phases || []).includes(phase));
       if (!list.length) return '';
       const readCount = list.filter(isArticleReadByViewer).length;
+      const phaseTitle = state.articlePhaseTitles && state.articlePhaseTitles[phase]
+        ? `<span class="phase-subtitle">${Core.escapeHtml(state.articlePhaseTitles[phase])}</span>`
+        : '';
       return `<section class="article-phase" aria-label="${Core.escapeHtml(phase)}">` +
-        `<header class="phase-head article-phase-head"><span class="phase-name">${Core.escapeHtml(phase)}</span>` +
+        `<header class="phase-head article-phase-head"><span class="phase-name">${Core.escapeHtml(phase)}</span>${phaseTitle}` +
         `<span class="member-sub">${list.length} makale · ${readCount} okundu</span></header>` +
         `<div class="article-grid">${list.map(articleCardHtml).join('')}</div></section>`;
     }).join('');
@@ -608,6 +625,7 @@
       if (seq !== state.articlesSeq) return;
       state.articles = Array.isArray(res.articles) ? res.articles : [];
       state.articlesPhases = Array.isArray(res.phases) && res.phases.length ? res.phases : ['Phase 0', 'Phase 1', 'Phase 2', 'Phase 3'];
+      state.articlePhaseTitles = res.phaseTitles && typeof res.phaseTitles === 'object' ? res.phaseTitles : {};
       state.articlesSyncedAt = res.syncedAt || new Date().toISOString();
       state.articlesError = null;
     } catch (err) {

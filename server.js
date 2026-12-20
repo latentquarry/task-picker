@@ -187,10 +187,23 @@ function minimalUser(u) {
   };
 }
 
+function cleanMdInline(value) {
+  return String(value || '')
+    .replace(/\*\*/g, '')
+    .replace(/`/g, '')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .trim();
+}
+
 function parseArticleAnalysis(markdown) {
   const phasesByNumber = {};
   const priorityByNumber = {};
-  for (const line of String(markdown || '').split(/\r?\n/)) {
+  const summaryByNumber = {};
+  const detailsByNumber = {};
+  const phaseTitles = {};
+  const lines = String(markdown || '').split(/\r?\n/);
+
+  for (const line of lines) {
     if (!line.trim().startsWith('|')) continue;
     const cells = line.split('|').slice(1, -1).map((c) => c.trim());
     if (cells.length < 6) continue;
@@ -205,8 +218,72 @@ function parseArticleAnalysis(markdown) {
     const prioClean = (cells[5] || '').replace(/\*/g, '');
     const pm2 = prioClean.match(/\bP[012]\b/);
     if (pm2) priorityByNumber[num] = pm2[0];
+    summaryByNumber[num] = {
+      phaseLabel: cleanMdInline(phaseText),
+      decision: cleanMdInline(cells[4] || ''),
+      priorityLabel: cleanMdInline(cells[5] || ''),
+      reason: cleanMdInline(cells[6] || ''),
+    };
   }
-  return { phasesByNumber, priorityByNumber };
+
+  let currentNums = [];
+  let currentSections = [];
+  let currentSection = null;
+  const finishHeading = () => {
+    if (!currentNums.length) return;
+    const sections = currentSections
+      .map((sec) => ({ heading: sec.heading, body: sec.lines.join('\n').trim() }))
+      .filter((sec) => sec.heading || sec.body);
+    if (sections.length) {
+      for (const n of currentNums) detailsByNumber[n] = sections.map((sec) => ({ ...sec }));
+    }
+    currentNums = [];
+    currentSections = [];
+    currentSection = null;
+  };
+
+  for (const raw of lines) {
+    const line = raw.replace(/\s+$/, '');
+    const faz = line.match(/^###\s+FAZ\s+(\d+)\s+[—–-]\s+(.+)$/i);
+    if (faz) {
+      finishHeading();
+      phaseTitles[`Phase ${faz[1]}`] = cleanMdInline(faz[2]);
+      continue;
+    }
+    if (/^#{1,4}\s+/.test(line)) {
+      finishHeading();
+      const h4 = line.match(/^####\s+(.*)$/);
+      if (h4) {
+        const nums = [];
+        const re = /#(\d+)/g;
+        let hm;
+        let guard = 0;
+        while ((hm = re.exec(h4[1])) && guard < 20) {
+          const n = Number(hm[1]);
+          if (n > 0) nums.push(n);
+          guard += 1;
+        }
+        currentNums = Array.from(new Set(nums));
+        currentSections = [];
+        currentSection = null;
+      }
+      continue;
+    }
+    if (!currentNums.length) continue;
+    const top = line.match(/^-\s+\*\*(.+?):\*\*\s*(.*)$/);
+    if (top) {
+      currentSection = { heading: cleanMdInline(top[1]), lines: [] };
+      if (top[2].trim()) currentSection.lines.push(top[2].trim());
+      currentSections.push(currentSection);
+      continue;
+    }
+    if (currentSection && line.trim()) {
+      const cleaned = line.replace(/^\s{2,}/, '').replace(/^-\s+/, '- ').trim();
+      if (cleaned) currentSection.lines.push(cleaned);
+    }
+  }
+  finishHeading();
+  return { phasesByNumber, priorityByNumber, summaryByNumber, detailsByNumber, phaseTitles };
 }
 
 function baseHeaders(config, extra) {
@@ -681,6 +758,8 @@ async function handleArticles(req, res, config) {
       const phases = analysis.phasesByNumber[num] || [];
       if (!phases.length) continue;
       const pdfPath = String(raw.pdf_path || '');
+      const summary = analysis.summaryByNumber[num] || {};
+      const guide = analysis.detailsByNumber[num] || [];
       articles.push({
         number: num,
         title: String(raw.title || ''),
@@ -695,6 +774,10 @@ async function handleArticles(req, res, config) {
         labels: Array.isArray(raw.labels) ? raw.labels : [],
         priority: String(raw.priority || ''),
         priority_code: analysis.priorityByNumber[num] || '',
+        decision: summary.decision || '',
+        reason: summary.reason || '',
+        phase_label: summary.phaseLabel || '',
+        guide,
         assigned_to: Array.isArray(raw.assigned_to) ? raw.assigned_to : [],
         read_by: raw.read_by && typeof raw.read_by === 'object' ? raw.read_by : {},
         state: String(raw.state || 'open'),
@@ -709,6 +792,7 @@ async function handleArticles(req, res, config) {
     return sendJson(res, config, 200, {
       articles,
       phases: ['Phase 0', 'Phase 1', 'Phase 2', 'Phase 3'],
+      phaseTitles: analysis.phaseTitles || {},
       syncedAt: new Date().toISOString(),
     });
   } catch (err) {
