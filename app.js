@@ -1157,6 +1157,14 @@
       `<span class="dep-row-status">${Core.escapeHtml(issue.statusText)}</span></div>`;
   }
 
+  function depListHtml(issues, isHighlight) {
+    return `<div class="dep-list">` + (issues || []).map((issue, idx) => {
+      const highlight = typeof isHighlight === 'function' ? Boolean(isHighlight(issue)) : false;
+      const connector = idx > 0 ? '<span class="dep-link-connector" aria-hidden="true"></span>' : '';
+      return connector + depRowHtml(issue, highlight);
+    }).join('') + `</div>`;
+  }
+
   function closeDepPanel() {
     state.depPanel = null;
     const root = $('#depPanelRoot');
@@ -1191,10 +1199,10 @@
       .sort((x, y) => x.number - y.number);
     const clickIsOutgoing = source.number === Number(a);
     const depsHtml = deps.length
-      ? deps.map((i) => depRowHtml(i, clickIsOutgoing && i.number === Number(b))).join('')
+      ? depListHtml(deps, (i) => clickIsOutgoing && i.number === Number(b))
       : '<p class="muted small">Bağımlı olduğu görev yok.</p>';
     const dependentsHtml = dependents.length
-      ? dependents.map((i) => depRowHtml(i, !clickIsOutgoing && i.number === Number(a))).join('')
+      ? depListHtml(dependents, (i) => !clickIsOutgoing && i.number === Number(a))
       : '<p class="muted small">Bu göreve bağımlı görev yok.</p>';
     const parsedSource = Core.parseTitle(source.title);
     root.innerHTML = `<aside class="dep-panel" role="dialog" aria-label="Bağımlılık listesi">` +
@@ -1432,8 +1440,8 @@
         .sort((x, y) => x.number - y.number);
       if (depsOut.length || depsIn.length) {
         depsSectionHtml = `<section class="task-body-section task-deps-section"><h3>Bağımlılıklar</h3>` +
-          (depsOut.length ? `<div class="task-deps-group"><div class="member-sub">Bağımlı olduğu görevler</div><div class="dep-list">${depsOut.map((i) => depRowHtml(i, false)).join('')}</div></div>` : '') +
-          (depsIn.length ? `<div class="task-deps-group"><div class="member-sub">Bu göreve bağımlı olanlar</div><div class="dep-list">${depsIn.map((i) => depRowHtml(i, false)).join('')}</div></div>` : '') +
+          (depsOut.length ? `<div class="task-deps-group"><div class="member-sub">Bağımlı olduğu görevler</div>${depListHtml(depsOut, () => false)}</div>` : '') +
+          (depsIn.length ? `<div class="task-deps-group"><div class="member-sub">Bu göreve bağımlı olanlar</div>${depListHtml(depsIn, () => false)}</div>` : '') +
           `</section>`;
       }
     }
