@@ -444,7 +444,8 @@
     const doneCheck = issue.status === 'done'
       ? '<span class="task-done-check" title="Tamamlandı" aria-label="Tamamlandı">✓</span>'
       : '';
-    return `<article class="task-card s-${issue.status}" data-number="${issue.number}" tabindex="0" role="button" aria-label="${Core.escapeHtml(parsed.cleanTitle)}">` +
+    const assignStateClass = issue.status === 'done' ? '' : (issue.assignees.length ? ' is-assigned' : ' is-unassigned');
+    return `<article class="task-card s-${issue.status}${assignStateClass}" data-number="${issue.number}" tabindex="0" role="button" aria-label="${Core.escapeHtml(parsed.cleanTitle)}">` +
       doneCheck +
       `<div class="task-title">${Core.escapeHtml(parsed.cleanTitle)}</div>` +
       `<div class="task-meta">${depBadge}<span class="meta-sep">·</span><span class="status-dot"></span><span>${Core.escapeHtml(issue.statusText)}</span>` +

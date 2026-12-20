@@ -31,6 +31,10 @@
   --purple: #7c3aed;
   --purple-ink: #ffffff;
   --wire: #a2a8b0;
+  --unassigned-bg: #f4faf7;
+  --unassigned-border: #8fc1ae;
+  --assigned-bg: #f3f7fd;
+  --assigned-border: #9bb8dd;
   --radius: 8px;
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
 }
@@ -69,6 +73,10 @@ html[data-theme="dark"] {
   --purple: #a78bfa;
   --purple-ink: #150f26;
   --wire: #6e7681;
+  --unassigned-bg: #202b27;
+  --unassigned-border: #3f7a67;
+  --assigned-bg: #1f2937;
+  --assigned-border: #446b9c;
 }
 
 /* Deep navy dark (koyu lacivert) */
@@ -105,6 +113,10 @@ html[data-theme="navy"] {
   --purple: #a78bfa;
   --purple-ink: #150f26;
   --wire: #66788f;
+  --unassigned-bg: #11292b;
+  --unassigned-border: #397a78;
+  --assigned-bg: #15243a;
+  --assigned-border: #406fa8;
 }
 
 * { box-sizing: border-box; }
@@ -1243,3 +1255,23 @@ body.view-articles #projectSelect {
   background: var(--panel);
   border: 1px solid var(--faint);
 }
+
+/* Assignment state emphasis: unassigned eye-catching, assigned blue waiting */
+.task-card.is-unassigned {
+  background: var(--unassigned-bg);
+  border-color: var(--unassigned-border);
+}
+.task-card.is-unassigned:hover {
+  background: var(--unassigned-bg);
+  border-color: var(--ready);
+}
+.task-card.is-assigned {
+  background: var(--assigned-bg);
+  border-color: var(--assigned-border);
+}
+.task-card.is-assigned:hover {
+  background: var(--assigned-bg);
+  border-color: var(--active);
+}
+.task-card.is-assigned .task-meta .status-dot { background: var(--active); }
+.task-card.dep-highlight { border-color: var(--accent); }
