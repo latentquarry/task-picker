@@ -34,6 +34,7 @@
     commentsAllOpen: false,
     depPanel: null,
     showMergedPrs: false,
+    statusFilter: '',
     relatedPrView: null,
     drawerNumber: null,
     syncSeq: 0,
@@ -392,10 +393,15 @@
     if (!state.viewer || !state.data || state.error) { line.innerHTML = ''; return; }
     const { model, latestCommit, defaultBranch, meta } = state.data;
     const c = model.counts;
-    const stats = `<span class="stat"><span class="status-dot s-ready-dot"></span>${c.ready} hazır</span>` +
-      `<span class="stat"><span class="status-dot s-blocked-dot"></span>${c.blocked} bloklu</span>` +
-      `<span class="stat"><span class="status-dot s-active-dot"></span>${c.active} devam</span>` +
-      (c.done ? `<span class="stat"><span class="status-dot s-done-dot"></span>${c.done} bitti</span>` : '');
+    const statBtn = (status, dotClass, count, label) => {
+      const active = state.statusFilter === status;
+      return `<button class="stat stat-btn${active ? ' is-active' : ''}" type="button" data-status-filter="${status}" aria-pressed="${active ? 'true' : 'false'}" title="${active ? 'Filtreyi kaldır' : `Sadece ${label} görevleri göster`}">` +
+        `<span class="status-dot ${dotClass}"></span>${count} ${label}</button>`;
+    };
+    const stats = statBtn('ready', 's-ready-dot', c.ready, 'hazır') +
+      statBtn('blocked', 's-blocked-dot', c.blocked, 'bloklu') +
+      statBtn('active', 's-active-dot', c.active, 'devam') +
+      statBtn('done', 's-done-dot', c.done, 'bitti');
     let commitHtml = '';
     if (latestCommit && latestCommit.sha) {
       const sha = String(latestCommit.sha).slice(0, 7);
@@ -483,7 +489,8 @@
   const POOL_PREVIEW_PER_GROUP = 4;
 
   function poolSectionHtml(model) {
-    const pool = model.issues || [];
+    const allTasks = model.issues || [];
+    const pool = state.statusFilter ? allTasks.filter((t) => t.status === state.statusFilter) : allTasks;
     const ready = pool.filter((p) => p.status === 'ready').length;
     const blocked = pool.filter((p) => p.status === 'blocked').length;
     const active = pool.filter((p) => p.status === 'active').length;
@@ -521,7 +528,12 @@
 
   function teamSectionHtml(model) {
     const members = model.members.length
-      ? model.members.map(memberColumnHtml).join('')
+      ? model.members.map((m) => {
+          const tasks = state.statusFilter
+            ? (m.tasks || []).filter((t) => t.status === state.statusFilter)
+            : (m.tasks || []);
+          return memberColumnHtml({ ...m, tasks });
+        }).join('')
       : '<div class="col-empty">—</div>';
     return `<section class="team-section" aria-label="Ekip">` +
       `<header class="section-head"><span class="section-label">Ekip</span>` +
@@ -712,6 +724,7 @@
   }
 
   function prSectionHtml() {
+    if (state.statusFilter) return '';
     const all = (state.data && state.data.pulls) || [];
     if (!all.length) return '';
     const active = all.filter((pr) => pr.status === 'pr-open' || pr.status === 'pr-draft');
@@ -1591,6 +1604,17 @@
       renderBoard();
       if (state.activeRepo) syncProject();
     });
+
+    const projectLine = $('#projectLine');
+    if (projectLine) {
+      projectLine.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-status-filter]');
+        if (!btn) return;
+        const next = btn.dataset.statusFilter;
+        state.statusFilter = state.statusFilter === next ? '' : next;
+        renderBoard();
+      });
+    }
 
     const themeBtn = $('#themeBtn');
     if (themeBtn) {

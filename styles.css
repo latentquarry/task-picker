@@ -1270,3 +1270,25 @@ body.view-articles #projectSelect {
   background: currentColor;
   display: block;
 }
+
+/* Clickable status filter stats */
+.stat-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1.2;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.stat-btn:hover { color: var(--ink); background: var(--panel); border-color: var(--line); }
+.stat-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.stat-btn.is-active {
+  color: var(--ink);
+  background: var(--panel);
+  border-color: var(--line-strong);
+}
