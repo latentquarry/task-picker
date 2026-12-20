@@ -402,6 +402,9 @@
       statBtn('blocked', 's-blocked-dot', c.blocked, 'bloklu') +
       statBtn('active', 's-active-dot', c.active, 'devam') +
       statBtn('done', 's-done-dot', c.done, 'bitti');
+    const toggleBtn = (model.issues || []).length
+      ? `<button class="text-btn view-all-btn" id="toggleAllTasksBtn" type="button">${state.showAllPool ? 'Daralt' : 'Tüm taskları görüntüle'}</button>`
+      : '';
     let commitHtml = '';
     if (latestCommit && latestCommit.sha) {
       const sha = String(latestCommit.sha).slice(0, 7);
@@ -412,7 +415,10 @@
         `<span class="commit-sha">${Core.escapeHtml(sha)}</span>` +
         `<span class="commit-msg">${Core.escapeHtml(msg)}</span></a>`;
     }
-    line.innerHTML = `<div class="stats">${stats}</div>${commitHtml}`;
+    line.innerHTML = `<div class="pool-top-left">` +
+      `<div class="pool-heading-row"><span class="pool-heading">Havuz</span></div>` +
+      `<div class="pool-controls"><div class="stats">${stats}</div>${toggleBtn}</div>` +
+      `</div>${commitHtml}`;
   }
 
   function cardAssigneesHtml(assignees) {
@@ -491,11 +497,6 @@
   function poolSectionHtml(model) {
     const allTasks = model.issues || [];
     const pool = state.statusFilter ? allTasks.filter((t) => t.status === state.statusFilter) : allTasks;
-    const ready = pool.filter((p) => p.status === 'ready').length;
-    const blocked = pool.filter((p) => p.status === 'blocked').length;
-    const active = pool.filter((p) => p.status === 'active').length;
-    const done = pool.filter((p) => p.status === 'done').length;
-    const sub = `${pool.length} görev · ${ready} hazır${blocked ? ` · ${blocked} bloklu` : ''}${active ? ` · ${active} devam` : ''}${done ? ` · ${done} bitti` : ''}`;
     const groups = Core.groupTasksByPhase(pool).map((g) => ({
       ...g,
       tasks: g.tasks.slice().sort((a, b) => (a.status === 'done' ? 1 : 0) - (b.status === 'done' ? 1 : 0) || a.number - b.number),
@@ -515,15 +516,7 @@
           `<div class="pool-grid">${visible.map((t) => taskCardHtml(t, true)).join('')}</div></div>`;
       }).join('');
     }
-    const toggleLabel = state.showAllPool ? 'Daralt' : 'Tüm taskları görüntüle';
-    const toggleBtn = pool.length
-      ? `<button class="text-btn view-all-btn" id="toggleAllTasksBtn" type="button">${toggleLabel}</button>`
-      : '';
-    return `<section class="pool-section" aria-label="Görevler">` +
-      `<header class="member-head pool-head"><div class="pool-title">` +
-      `<div class="member-info"><div class="member-name">Havuz</div>` +
-      `<div class="member-sub">${Core.escapeHtml(sub)}</div></div></div>${toggleBtn}</header>` +
-      `${tasksHtml}</section>`;
+    return `<section class="pool-section" aria-label="Görevler">${tasksHtml}</section>`;
   }
 
   function teamSectionHtml(model) {
@@ -1608,6 +1601,11 @@
     const projectLine = $('#projectLine');
     if (projectLine) {
       projectLine.addEventListener('click', (e) => {
+        if (e.target.closest('#toggleAllTasksBtn')) {
+          state.showAllPool = !state.showAllPool;
+          renderBoard();
+          return;
+        }
         const btn = e.target.closest('[data-status-filter]');
         if (!btn) return;
         const next = btn.dataset.statusFilter;

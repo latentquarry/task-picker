@@ -1295,3 +1295,11 @@ body.view-articles #projectSelect {
   border-color: var(--accent);
   box-shadow: inset 0 0 0 1px var(--accent);
 }
+
+/* Havuz heading + filter controls at the top */
+.project-line { align-items: flex-start; }
+.pool-top-left { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pool-heading-row { display: flex; align-items: baseline; gap: 8px; }
+.pool-heading { font-size: 14px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); }
+.pool-controls { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.project-line .commit { align-self: flex-start; margin-top: 2px; }
