@@ -582,7 +582,7 @@ async function handleMe(req, res, config) {
 async function handleBoard(req, res, url, config) {
   const session = await getValidSession(req, res, config);
   if (!session) return sendJson(res, config, 401, { error: 'Oturum sona erdi. Tekrar giriş yap.' });
-  const repo = findAllowedRepo(config, url.searchParams.get('repo'));
+  const repo = findAllowedRepo(config, url.searchParams.get('repo') || config.articleDocsRepo);
   if (!repo) return sendJson(res, config, 403, { error: 'Bu proje panelde tanımlı değil.' });
   try {
     const meta = await gh(session.token, 'GET', `/repos/${repo}`);
@@ -732,14 +732,16 @@ function sendGitHubError(res, config, err) {
   return sendJson(res, config, status >= 400 && status < 600 ? status : 502, { error: 'GitHub isteği başarısız oldu.' });
 }
 
-async function handleArticles(req, res, config) {
+async function handleArticles(req, res, url, config) {
   const session = await getValidSession(req, res, config);
   if (!session) return sendJson(res, config, 401, { error: 'Oturum sona erdi. Tekrar giriş yap.' });
   if (!config.articleRepo) return sendJson(res, config, 503, { error: 'Makale reposu yapılandırılmamış.' });
+  const repo = findAllowedRepo(config, url.searchParams.get('repo'));
+  if (!repo) return sendJson(res, config, 403, { error: 'Bu proje panelde tanımlı değil.' });
   try {
     const [articlesText, analysisText] = await Promise.all([
       ghText(session.token, `/repos/${config.articleRepo}/contents/data/articles.json`),
-      ghText(session.token, `/repos/${config.articleDocsRepo}/contents/${encodeURI(config.articleDocsPath)}`).catch(() => ''),
+      ghText(session.token, `/repos/${repo}/contents/${encodeURI(config.articleDocsPath)}`).catch(() => ''),
     ]);
     let parsed;
     try { parsed = JSON.parse(articlesText); } catch (_) {
@@ -747,16 +749,13 @@ async function handleArticles(req, res, config) {
     }
     const map = (parsed && parsed.articles && typeof parsed.articles === 'object') ? parsed.articles : {};
     const analysis = parseArticleAnalysis(analysisText);
-    if (!Object.keys(analysis.phasesByNumber).length) {
-      return sendJson(res, config, 502, { error: 'Makale faz verisi okunamadı (docs/article_analysis.md).' });
-    }
+    const hasPlan = Object.keys(analysis.phasesByNumber).length > 0;
     const prioOrder = { P0: 0, P1: 1, P2: 2 };
     const articles = [];
     for (const raw of Object.values(map)) {
       if (!raw || typeof raw !== 'object') continue;
       const num = Number(raw.issue_number || 0);
       const phases = analysis.phasesByNumber[num] || [];
-      if (!phases.length) continue;
       const pdfPath = String(raw.pdf_path || '');
       const summary = analysis.summaryByNumber[num] || {};
       const guide = analysis.detailsByNumber[num] || [];
@@ -782,6 +781,7 @@ async function handleArticles(req, res, config) {
         read_by: raw.read_by && typeof raw.read_by === 'object' ? raw.read_by : {},
         state: String(raw.state || 'open'),
         phases,
+        required: phases.length > 0,
       });
     }
     articles.sort((a, b) => {
@@ -790,6 +790,8 @@ async function handleArticles(req, res, config) {
       return Number(a.number) - Number(b.number);
     });
     return sendJson(res, config, 200, {
+      repo,
+      hasPlan,
       articles,
       phases: ['Phase 0', 'Phase 1', 'Phase 2', 'Phase 3'],
       phaseTitles: analysis.phaseTitles || {},
@@ -1033,7 +1035,7 @@ async function handleRequest(req, res, config) {
       return await handleAssign(req, res, config);
     }
     if (pathname === '/api/articles' && method === 'GET') {
-      return await handleArticles(req, res, config);
+      return await handleArticles(req, res, url, config);
     }
     if (pathname === '/api/article-read' && method === 'POST') {
       return await handleArticleRead(req, res, config);

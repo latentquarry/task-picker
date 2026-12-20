@@ -25,6 +25,9 @@
     showAllPool: false,
     view: 'tasks',
     articles: null,
+    articlesProject: '',
+    articlesRepo: '',
+    articlesHasPlan: true,
     articlesPhases: [],
     articlePhaseTitles: {},
     articlesLoading: false,
@@ -116,6 +119,7 @@
       state.projects = Array.isArray(me.repos) ? me.repos : [];
       if (!state.projects.includes(state.activeRepo)) state.activeRepo = state.projects[0] || '';
       if (state.activeRepo) safeSetStr(LS.active, state.activeRepo);
+      if (!state.articlesProject) state.articlesProject = state.activeRepo;
       return true;
     } catch (err) {
       state.viewer = null;
@@ -416,10 +420,8 @@
         `<span class="commit-sha">${Core.escapeHtml(sha)}</span>` +
         `<span class="commit-msg">${Core.escapeHtml(msg)}</span></a>`;
     }
-    line.innerHTML = `<div class="pool-top-left">` +
-      `<div class="pool-heading-row"><span class="pool-heading">Havuz</span></div>` +
-      `<div class="pool-controls"><div class="stats">${stats}</div>${toggleBtn}</div>` +
-      `</div>${commitHtml}`;
+    line.innerHTML = `<div class="pool-head-row"><span class="pool-heading">Havuz</span>${commitHtml}</div>` +
+      `<div class="pool-controls"><div class="stats">${stats}</div>${toggleBtn}</div>`;
   }
 
   function cardAssigneesHtml(assignees) {
@@ -541,6 +543,16 @@
     return Object.keys((article && article.read_by) || {}).some((k) => k.toLowerCase() === key);
   }
 
+  function articleLinksHtml(a) {
+    const pdf = a.pdf_url
+      ? `<a class="article-link" href="${Core.escapeHtml(a.pdf_url)}" target="_blank" rel="noopener noreferrer">PDF ↗</a>`
+      : '';
+    const issue = a.issue_url
+      ? `<a class="article-link" href="${Core.escapeHtml(a.issue_url)}" target="_blank" rel="noopener noreferrer">#${a.number} ↗</a>`
+      : '';
+    return pdf + issue;
+  }
+
   function articleCardHtml(a) {
     const read = isArticleReadByViewer(a);
     const readCount = Object.keys(a.read_by || {}).length;
@@ -548,12 +560,7 @@
       ? `<span class="article-prio prio-${Core.escapeHtml(a.priority_code)}">${Core.escapeHtml(a.priority_code)}</span>`
       : '';
     const authors = [a.authors, a.venue].filter(Boolean).join(' · ');
-    const pdf = a.pdf_url
-      ? `<a class="article-link" href="${Core.escapeHtml(a.pdf_url)}" target="_blank" rel="noopener noreferrer">PDF ↗</a>`
-      : '';
-    const issue = a.issue_url
-      ? `<a class="article-link" href="${Core.escapeHtml(a.issue_url)}" target="_blank" rel="noopener noreferrer">#${a.number} ↗</a>`
-      : '';
+    const links = articleLinksHtml(a);
     const busy = state.articleBusy.has(Number(a.number));
     const decision = a.decision
       ? `<span class="article-decision">${Core.escapeHtml(a.decision)}</span>`
@@ -572,7 +579,7 @@
       `<span class="article-meta">${Core.escapeHtml(authors)}</span></div>` +
       `<h3 class="article-title">${Core.escapeHtml(a.title)}</h3>` +
       reason + guideHtml +
-      `<div class="article-footer"><div class="article-links">${pdf}${issue}</div>` +
+      `<div class="article-footer"><div class="article-links">${links}</div>` +
       `<button class="btn article-read-btn${read ? '' : ' primary'}" type="button" data-number="${a.number}" data-read="${read ? 'false' : 'true'}"${busy ? ' disabled' : ''}>${busy ? '…' : (read ? 'Okunmadı işaretle' : 'Okundu işaretle')}</button></div>` +
       (readCount ? `<div class="article-readers">${readCount} kişi okudu${read ? ' · sende ✓' : ''}</div>` : '') +
       `</article>`;
@@ -592,13 +599,15 @@
       return;
     }
     const phases = state.articlesPhases.length ? state.articlesPhases : ['Phase 0', 'Phase 1', 'Phase 2', 'Phase 3'];
-    const total = state.articles.length;
-    const readTotal = state.articles.filter(isArticleReadByViewer).length;
+    const required = state.articles.filter((a) => a.required);
+    const skipped = state.articles.filter((a) => !a.required);
+    const tracked = state.articlesHasPlan ? required : state.articles;
+    const readTotal = tracked.filter(isArticleReadByViewer).length;
     const header = `<div class="articles-head"><div><h1>Makale takibi</h1>` +
       `<p class="muted small">Faz bazında okunması gereken makaleler; okundu işaretlemek GitHub’daki mevcut <code>/read</code> workflow’unu tetikler.</p></div>` +
-      `<span class="member-sub">${readTotal} / ${total} okundu</span></div>`;
+      `<span class="member-sub">${readTotal} / ${tracked.length} okundu</span></div>`;
     const sections = phases.map((phase) => {
-      const list = state.articles.filter((a) => (a.phases || []).includes(phase));
+      const list = required.filter((a) => (a.phases || []).includes(phase));
       if (!list.length) return '';
       const readCount = list.filter(isArticleReadByViewer).length;
       const phaseTitle = state.articlePhaseTitles && state.articlePhaseTitles[phase]
@@ -609,21 +618,62 @@
         `<span class="member-sub">${list.length} makale · ${readCount} okundu</span></header>` +
         `<div class="article-grid">${list.map(articleCardHtml).join('')}</div></section>`;
     }).join('');
-    host.innerHTML = header + (sections || '<div class="state-panel">Gösterilecek makale yok.</div>');
+    const planNotice = !state.articlesHasPlan
+      ? `<div class="state-panel"><p>Bu proje için okuma analizi (docs/article_analysis.md) bulunamadı.</p></div>`
+      : '';
+    const viewRepo = state.articlesRepo || state.articlesProject || state.activeRepo;
+    const projectOptions = (state.projects || []).map((repo) =>
+      `<option value="${Core.escapeHtml(repo)}"${repo === viewRepo ? ' selected' : ''}>${Core.escapeHtml(repo)}</option>`
+    ).join('');
+    const linksForSkip = (a) => articleLinksHtml(a);
+    const skipRows = skipped.map((a) => {
+      const authors = [a.authors, a.venue].filter(Boolean).join(' · ');
+      return `<div class="article-skip-row"><div class="article-skip-main">` +
+        `<div class="article-title">${Core.escapeHtml(a.title)}</div>` +
+        `<div class="article-meta">${Core.escapeHtml(authors)}${a.decision ? ` · ${Core.escapeHtml(a.decision)}` : ''}</div>` +
+        (a.reason ? `<div class="article-reason">${Core.escapeHtml(a.reason)}</div>` : '') +
+        `</div><div class="article-links">${linksForSkip(a)}</div></div>`;
+    }).join('');
+    const skipTitle = state.articlesHasPlan ? `Gerek yok / Atla (${skipped.length})` : `Genel makale listesi (${skipped.length})`;
+    const skipHtml = skipped.length
+      ? `<details class="article-skip" open><summary>${skipTitle}</summary><div class="article-skip-list">${skipRows}</div></details>`
+      : '';
+    const general = `<section class="articles-general" aria-label="Genel görünüm">` +
+      `<h2>Genel görünüm</h2>` +
+      `<div class="articles-general-picker-row">` +
+      `<label class="articles-project-picker"><span class="member-sub">Proje</span>` +
+      `<select id="articlesProjectSelect" class="ghost-select project-inline-select" aria-label="Makale projesi seç">${projectOptions}</select></label>` +
+      `<div class="articles-general-summary muted small">` +
+      (state.articlesHasPlan
+        ? `${Core.escapeHtml(viewRepo)} · ${required.length} okunmalı · ${skipped.length} gerek yok · ${readTotal}/${required.length} okundu`
+        : `${Core.escapeHtml(viewRepo)} · ${state.articles.length} makale (okuma analizi yok)`) +
+      `</div></div>${planNotice}${skipHtml}</section>`;
+    host.innerHTML = header + (sections || '') + general;
   }
 
   async function loadArticles(opts) {
     opts = opts || {};
     if (!state.viewer) return;
+    const repo = opts.repo || state.articlesProject || state.activeRepo;
+    if (!repo) {
+      state.articles = [];
+      state.articlesRepo = '';
+      state.articlesError = new Error('Önce bir proje seç.');
+      render();
+      return;
+    }
     const seq = ++state.articlesSeq;
     state.articlesLoading = true;
     if (!opts.quiet) state.articlesError = null;
     renderHeader();
     renderArticles();
     try {
-      const res = await api('/api/articles');
+      const res = await api(`/api/articles?repo=${encodeURIComponent(repo)}`);
       if (seq !== state.articlesSeq) return;
       state.articles = Array.isArray(res.articles) ? res.articles : [];
+      state.articlesRepo = res.repo || repo;
+      state.articlesProject = state.articlesRepo;
+      state.articlesHasPlan = Boolean(res.hasPlan);
       state.articlesPhases = Array.isArray(res.phases) && res.phases.length ? res.phases : ['Phase 0', 'Phase 1', 'Phase 2', 'Phase 3'];
       state.articlePhaseTitles = res.phaseTitles && typeof res.phaseTitles === 'object' ? res.phaseTitles : {};
       state.articlesSyncedAt = res.syncedAt || new Date().toISOString();
@@ -691,7 +741,10 @@
     closeDepPanel();
     render();
     if (nextView === 'articles') {
-      if (state.viewer && !state.articles && !state.articlesLoading) loadArticles();
+      if (state.activeRepo && !state.articlesProject) state.articlesProject = state.activeRepo;
+      if (state.viewer && (!state.articles || state.articlesRepo !== state.articlesProject) && !state.articlesLoading) {
+        loadArticles({ repo: state.articlesProject });
+      }
     } else if (state.viewer && state.activeRepo && (!state.data || state.data.repo !== state.activeRepo)) {
       syncProject();
     }
@@ -1608,6 +1661,11 @@
       state.activeRepo = select.value;
       state.data = null;
       state.error = null;
+      state.articles = null;
+      state.articlesProject = state.activeRepo;
+      state.articlesRepo = '';
+      state.articlesError = null;
+      state.articlesSyncedAt = '';
       closeDrawer();
       closeDepPanel();
       if (state.activeRepo) safeSetStr(LS.active, state.activeRepo);
@@ -1713,6 +1771,16 @@
         return;
       }
       if (e.target.closest('#articlesRetryBtn')) loadArticles();
+    });
+    $('#articlesHost').addEventListener('change', (e) => {
+      const sel = e.target.closest('#articlesProjectSelect');
+      if (!sel || !sel.value || sel.value === state.articlesProject) return;
+      state.articlesProject = sel.value;
+      state.articles = null;
+      state.articlesRepo = '';
+      state.articlesError = null;
+      state.articlesSyncedAt = '';
+      loadArticles({ repo: state.articlesProject });
     });
 
     $('#drawerRoot').addEventListener('click', (e) => {

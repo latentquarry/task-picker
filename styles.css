@@ -1355,3 +1355,63 @@ body.view-articles #projectSelect {
 .guide-md li { margin: 2px 0; }
 .guide-md code { font-size: 10.5px; }
 .phase-subtitle { font-size: 11.5px; color: var(--faint); }
+
+/* Havuz heading + controls: toggle button back to the right */
+.project-line { flex-direction: column; align-items: stretch; gap: 8px; }
+.pool-head-row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; width: 100%; }
+.pool-top-left { display: none; }
+.pool-controls { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; width: 100%; }
+.project-line .commit { align-self: auto; margin-top: 0; }
+
+/* Articles: Genel görünüm section (bottom) with project picker */
+.articles-general {
+  margin-top: 34px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  min-width: 0;
+}
+.articles-general > h2 { margin: 0 0 10px; font-size: 15px; letter-spacing: -0.015em; }
+.articles-general-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.articles-project-picker { display: inline-flex; align-items: center; gap: 7px; }
+.project-inline-select { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 5px 8px; font-size: 12px; max-width: 280px; }
+.articles-general-summary { margin: 0; }
+#toggleAllTasksBtn { margin-left: auto; }
+.article-skip {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+  padding: 10px 13px;
+  margin-top: 10px;
+}
+.article-skip > summary {
+  cursor: pointer;
+  list-style: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+.article-skip > summary::-webkit-details-marker { display: none; }
+.article-skip > summary::before { content: '▾ '; color: var(--muted); }
+.article-skip:not([open]) > summary::before { content: '▸ '; }
+.article-skip-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.article-skip-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+  min-width: 0;
+}
+.article-skip-row:first-child { border-top: 0; padding-top: 0; }
+.article-skip-main { min-width: 0; }
+.article-skip-row .article-title { font-size: 12px; font-weight: 500; margin: 0 0 2px; overflow-wrap: anywhere; }
+.article-skip-row .article-meta { font-size: 10.5px; color: var(--muted); display: block; white-space: normal; }
+.article-skip-row .article-links { flex: 0 0 auto; }
+.articles-general .state-panel { margin: 12px auto; padding: 12px; }
