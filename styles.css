@@ -1235,7 +1235,7 @@ body.view-articles #projectSelect {
 .task-card.dep-highlight { border-color: var(--accent); }
 
 /* Subtle top-right state marks (no badge circles) */
-.task-card:not(.pr-card) .task-title { padding-right: 24px; }
+.task-card:not(.pr-card) .task-title { padding-right: 28px; }
 .task-state-mark {
   position: absolute;
   top: 8px;
@@ -1249,7 +1249,7 @@ body.view-articles #projectSelect {
   box-shadow: none;
   pointer-events: none;
   line-height: 1;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 700;
   opacity: 0.78;
 }
@@ -1257,15 +1257,15 @@ body.view-articles #projectSelect {
 .task-state-mark.state-blocked { color: var(--blocked); }
 .task-state-mark.state-assigned {
   color: var(--active);
-  font-size: 16px;
+  font-size: 19px;
   letter-spacing: 1px;
-  line-height: 0.6;
+  line-height: 0.55;
   opacity: 0.8;
 }
 .task-state-mark.state-unassigned { color: var(--ready); opacity: 0.8; }
 .state-dot-core {
-  width: 6.5px;
-  height: 6.5px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: currentColor;
   display: block;
