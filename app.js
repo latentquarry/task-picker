@@ -1477,6 +1477,7 @@
     state.drawerNumber = Number(number);
     state.commentsAllOpen = false;
     state.relatedPrView = null;
+    setDependencyHighlight(null);
     renderDrawer();
   }
 
@@ -1486,6 +1487,7 @@
     const root = $('#drawerRoot');
     if (root) root.innerHTML = '';
     document.body.classList.remove('drawer-open');
+    setDependencyHighlight(null);
   }
 
   function updateAssignButton() {
@@ -1642,7 +1644,7 @@
     const boardHost = $('#boardHost');
     boardHost.addEventListener('mouseover', (e) => {
       const card = e.target.closest('.task-card:not(.pr-card)');
-      if (card) setDependencyHighlight(card.dataset.number);
+      setDependencyHighlight(card ? card.dataset.number : null);
     });
     boardHost.addEventListener('mouseleave', () => setDependencyHighlight(null));
     boardHost.addEventListener('focusin', (e) => {
@@ -1654,7 +1656,7 @@
     });
     boardHost.addEventListener('click', (e) => {
       const card = e.target.closest('.task-card:not(.pr-card)');
-      if (card) setDependencyHighlight(card.dataset.number);
+      setDependencyHighlight(card ? card.dataset.number : null);
     });
 
     $('#articlesHost').addEventListener('click', (e) => {
