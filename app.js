@@ -894,13 +894,14 @@
         const last = heap.pop();
         if (heap.length) {
           let i = 0;
+          const n = heap.length;
           while (true) {
             const l = i * 2 + 1;
+            if (l >= n) break;
             const rr = l + 1;
-            let m = i;
-            if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
-            if (rr < heap.length && heap[rr][0] < heap[m][0]) m = rr;
-            if (m === i) break;
+            let m = l;
+            if (rr < n && heap[rr][0] < heap[l][0]) m = rr;
+            if (heap[m][0] >= last[0]) break;
             heap[i] = heap[m];
             i = m;
           }
@@ -961,6 +962,23 @@
     };
 
     const buildPathData = (points) => {
+      const hitsObstacle = (r, a, b, c) => {
+        if (r <= 0) return false;
+        const len1 = Math.hypot(b.x - a.x, b.y - a.y);
+        const len2 = Math.hypot(c.x - b.x, c.y - b.y);
+        if (!len1 || !len2) return false;
+        const p1 = { x: b.x - ((b.x - a.x) / len1) * r, y: b.y - ((b.y - a.y) / len1) * r };
+        const p2 = { x: b.x + ((c.x - b.x) / len2) * r, y: b.y + ((c.y - b.y) / len2) * r };
+        for (const t of [0.25, 0.5, 0.75]) {
+          const mt = 1 - t;
+          const x = mt * mt * p1.x + 2 * mt * t * b.x + t * t * p2.x;
+          const y = mt * mt * p1.y + 2 * mt * t * b.y + t * t * p2.y;
+          for (const o of obstacles) {
+            if (x > o.left - 1 && x < o.right + 1 && y > o.top - 1 && y < o.bottom + 1) return true;
+          }
+        }
+        return false;
+      };
       const cleaned = [];
       for (const p of points) {
         const last = cleaned[cleaned.length - 1];
@@ -990,7 +1008,16 @@
         const len1 = Math.hypot(b.x - a.x, b.y - a.y);
         const len2 = Math.hypot(c.x - b.x, c.y - b.y);
         if (!len1 || !len2) continue;
-        const rad = Math.min(5, len1 / 2, len2 / 2);
+        let rad = Math.min(20, len1 / 2, len2 / 2);
+        for (const candidate of [rad, 10, 5, 0]) {
+          if (!hitsObstacle(candidate, a, b, c)) { rad = candidate; break; }
+          rad = 0;
+        }
+        if (rad <= 0.5) {
+          d += ` L ${b.x.toFixed(1)} ${b.y.toFixed(1)}`;
+          pts.push(b);
+          continue;
+        }
         const p1 = { x: b.x - ((b.x - a.x) / len1) * rad, y: b.y - ((b.y - a.y) / len1) * rad };
         const p2 = { x: b.x + ((c.x - b.x) / len2) * rad, y: b.y + ((c.y - b.y) / len2) * rad };
         d += ` L ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} Q ${b.x.toFixed(1)} ${b.y.toFixed(1)} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
