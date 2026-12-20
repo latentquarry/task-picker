@@ -441,7 +441,7 @@
     const foot = (activity || assigneesHtml)
       ? `<div class="task-foot">${activity}${assigneesHtml}</div>`
       : '';
-    const checkSvg = '<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M3.3 8.4l2.7 2.7 6.5-6.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const checkSvg = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M3.3 8.4l2.7 2.7 6.5-6.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     let stateMark;
     if (issue.status === 'done') {
       stateMark = `<span class="task-state-mark state-done" title="Tamamlandı" aria-label="Tamamlandı">${checkSvg}</span>`;
