@@ -75,9 +75,23 @@ function parseLogins(raw) {
 
 function loadConfig(env) {
   env = env || process.env;
+  const baseUrl = String(env.BASE_URL || 'http://localhost:3000').replace(/\/+$/, '');
+  const altBaseUrls = [];
+  for (const raw of String(env.ALT_BASE_URLS || '').split(',')) {
+    const value = String(raw || '').trim().replace(/\/+$/, '');
+    if (!value) continue;
+    try {
+      const parsed = new URL(value);
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') continue;
+    } catch (_) {
+      continue;
+    }
+    if (value !== baseUrl && !altBaseUrls.includes(value)) altBaseUrls.push(value);
+  }
   const config = {
     port: Number(env.PORT || 3000),
-    baseUrl: String(env.BASE_URL || 'http://localhost:3000').replace(/\/+$/, ''),
+    baseUrl,
+    altBaseUrls,
     clientId: String(env.GITHUB_CLIENT_ID || '').trim(),
     clientSecret: String(env.GITHUB_CLIENT_SECRET || '').trim(),
     scope: String(env.GITHUB_SCOPE || '').trim(),
@@ -88,7 +102,7 @@ function loadConfig(env) {
     articleRepo: normalizeRepo(env.ARTICLE_REPO || 'latentquarry/article-tracking'),
     articleDocsRepo: normalizeRepo(env.ARTICLE_DOCS_REPO || 'latentquarry/travel-route-agent') || 'latentquarry/travel-route-agent',
     articleDocsPath: String(env.ARTICLE_DOCS_PATH || 'docs/article_analysis.md').replace(/^\/+/, '') || 'docs/article_analysis.md',
-    secure: String(env.BASE_URL || '').startsWith('https://'),
+    secure: baseUrl.startsWith('https://'),
     nameCache: new Map(),
   };
   return config;
@@ -356,11 +370,38 @@ function readJsonBody(req) {
   });
 }
 
+function allowedBaseUrls(config) {
+  const list = [];
+  const add = (value) => {
+    const normalized = String(value || '').trim().replace(/\/+$/, '');
+    if (normalized && !list.includes(normalized)) list.push(normalized);
+  };
+  add(config && config.baseUrl);
+  const extras = (config && Array.isArray(config.altBaseUrls)) ? config.altBaseUrls : [];
+  for (const extra of extras) add(extra);
+  return list;
+}
+
+function requestBaseUrl(req, config) {
+  const urls = allowedBaseUrls(config);
+  const host = String((req && req.headers && req.headers.host) || '').trim().toLowerCase();
+  if (host) {
+    for (const candidate of urls) {
+      try {
+        if (new URL(candidate).host.toLowerCase() === host) return candidate;
+      } catch (_) {}
+    }
+  }
+  return urls[0] || '';
+}
+
 function sameOrigin(req, config) {
+  const urls = allowedBaseUrls(config);
   const origin = req.headers.origin;
-  if (origin) return origin === config.baseUrl;
+  if (origin) return urls.includes(String(origin).replace(/\/+$/, ''));
   const referer = String(req.headers.referer || '');
-  return referer === config.baseUrl || referer.startsWith(`${config.baseUrl}/`);
+  if (!referer) return false;
+  return urls.some((u) => referer === u || referer.startsWith(`${u}/`));
 }
 
 // ---------- GitHub ----------
@@ -894,6 +935,7 @@ async function handleAssign(req, res, config) {
 }
 
 async function handleLogin(req, res, config) {
+  const baseUrl = requestBaseUrl(req, config);
   const state = crypto.randomBytes(24).toString('base64url');
   addCookie(res, serializeCookie(STATE_COOKIE, state, {
     maxAge: 600,
@@ -902,7 +944,7 @@ async function handleLogin(req, res, config) {
   }));
   const params = new URLSearchParams({
     client_id: config.clientId,
-    redirect_uri: `${config.baseUrl}/auth/github/callback`,
+    redirect_uri: `${baseUrl}/auth/github/callback`,
     state,
   });
   if (config.scope) params.set('scope', config.scope);
@@ -910,6 +952,7 @@ async function handleLogin(req, res, config) {
 }
 
 async function handleCallback(req, res, url, config) {
+  const baseUrl = requestBaseUrl(req, config);
   const cookies = parseCookies(req.headers.cookie);
   const cookieState = cookies[STATE_COOKIE] || '';
   addCookie(res, serializeCookie(STATE_COOKIE, '', { maxAge: 0, secure: config.secure, path: '/auth' }));
@@ -925,7 +968,7 @@ async function handleCallback(req, res, url, config) {
       client_id: config.clientId,
       client_secret: config.clientSecret,
       code,
-      redirect_uri: `${config.baseUrl}/auth/github/callback`,
+      redirect_uri: `${baseUrl}/auth/github/callback`,
     });
   } catch (_) {
     return redirect(res, config, '/?login=failed');
@@ -1097,6 +1140,8 @@ module.exports = {
   decryptSession,
   findAllowedRepo,
   isAllowedLogin,
+  allowedBaseUrls,
+  requestBaseUrl,
   sameOrigin,
   validateClaimBody,
   minimalUser,

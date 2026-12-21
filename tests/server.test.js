@@ -46,6 +46,8 @@ test('cookie serialize/parse handles options and encoding', () => {
 
 test('allowlists for repos, logins, origin and claim input', () => {
   const config = testConfig({ allowedLogins: ['alice'] });
+  assert.equal(Server.sameOrigin({ headers: { origin: 'https://panel.example.test' } }, config), true);
+  assert.equal(Server.sameOrigin({ headers: { origin: 'https://alt.example.test' } }, config), false);
   assert.equal(Server.findAllowedRepo(config, 'LATENTQUARRY/DEMO'), 'latentquarry/demo');
   assert.equal(Server.findAllowedRepo(config, 'other/repo'), null);
   assert.equal(Server.isAllowedLogin(config, 'Alice'), true);
@@ -55,6 +57,29 @@ test('allowlists for repos, logins, origin and claim input', () => {
   assert.equal(Server.sameOrigin({ headers: { referer: 'https://panel.example.test/' } }, config), true);
   assert.deepEqual(Server.validateClaimBody({ number: 12, note: '  hi  ' }), { number: 12, note: 'hi', repo: '' });
   assert.ok(Server.validateClaimBody({ number: 0 }).error);
+
+  const multi = testConfig({ altBaseUrls: ['https://alt.example.test/'] });
+  assert.equal(Server.sameOrigin({ headers: { origin: 'https://alt.example.test' } }, multi), true);
+  assert.equal(Server.sameOrigin({ headers: { referer: 'https://alt.example.test/tasks?x=1' } }, multi), true);
+  assert.equal(Server.sameOrigin({ headers: { origin: 'https://evil.test' } }, multi), false);
+  assert.equal(Server.requestBaseUrl({ headers: { host: 'panel.example.test' } }, multi), 'https://panel.example.test');
+  assert.equal(Server.requestBaseUrl({ headers: { host: 'alt.example.test' } }, multi), 'https://alt.example.test');
+  assert.equal(Server.requestBaseUrl({ headers: { host: 'evil.test' } }, multi), 'https://panel.example.test');
+});
+
+test('loadConfig parses ALT_BASE_URLS safely', () => {
+  const config = Server.loadConfig({
+    PORT: '3000',
+    BASE_URL: 'https://panel.example.test/',
+    ALT_BASE_URLS: 'https://alt.example.test/, http://second.example.test, not-a-url, https://panel.example.test',
+    GITHUB_CLIENT_ID: 'Iv1.test',
+    GITHUB_CLIENT_SECRET: 'secret',
+    SESSION_SECRET: '0123456789abcdef0123456789abcdef0123456789abcdef',
+    ALLOWED_REPOS: 'latentquarry/demo',
+  });
+  assert.equal(config.baseUrl, 'https://panel.example.test');
+  assert.deepEqual(config.altBaseUrls, ['https://alt.example.test', 'http://second.example.test']);
+  assert.equal(config.secure, true);
 });
 
 test('http server: static allowlist, security headers and auth gates', async () => {
