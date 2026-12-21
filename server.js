@@ -657,6 +657,7 @@ async function handleBoard(req, res, url, config) {
         full_name: meta.full_name || repo,
         default_branch: meta.default_branch || 'main',
         html_url: meta.html_url || `https://github.com/${repo}`,
+        permissions: meta.permissions && typeof meta.permissions === 'object' ? meta.permissions : null,
       },
       issues: Array.isArray(issues) ? issues : [],
       pullRequests: pulls,
@@ -759,7 +760,7 @@ function sendGitHubError(res, config, err) {
     return sendJson(res, config, 401, { error: 'GitHub oturumu geçersiz. Tekrar giriş yap.' });
   }
   if (status === 403) {
-    return sendJson(res, config, 403, { error: 'Bu işlem için GitHub yetkisi yok.' });
+    return sendJson(res, config, 403, { error: 'Bu işlem için GitHub yetkiniz yok. Repoda en az Triage/Write yetkisi gerekir.' });
   }
   if (status === 404) {
     return sendJson(res, config, 404, { error: 'Repo veya görev bulunamadı ya da erişim yok.' });

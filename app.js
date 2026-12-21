@@ -1486,28 +1486,34 @@
     } else if (issue.status === 'done') {
       footerAction = '<span class="muted small">tamamlandı ✓</span>';
     } else if (state.viewer) {
-      const memberMap = new Map();
-      const addMember = (u) => {
-        if (!u || !u.login) return;
-        const key = u.login.toLowerCase();
-        if (!memberMap.has(key)) memberMap.set(key, { login: u.login, name: personName(u) });
-      };
-      addMember(state.viewer);
-      for (const m of (state.data.model.members || [])) addMember(m);
-      for (const a of issue.assignees) addMember(a);
-      const members = Array.from(memberMap.values()).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
-      const assignedKeys = new Set(issue.assignees.map((a) => a.login.toLowerCase()));
-      const original = Array.from(assignedKeys).sort().join(',');
-      const checklist = members.map((m) => {
-        const checked = assignedKeys.has(m.login.toLowerCase());
-        const label = m.name && m.name.toLowerCase() !== m.login.toLowerCase() ? `${m.name} (@${m.login})` : m.login;
-        return `<label class="assign-item"><input type="checkbox" class="assign-check" value="${Core.escapeHtml(m.login)}"${checked ? ' checked' : ''}><span>${Core.escapeHtml(label)}</span></label>`;
-      }).join('');
-      footerAction = `<div class="assign-box" data-original="${Core.escapeHtml(original)}">` +
-        `<span class="assign-label">Assign</span>` +
-        `<div class="assign-list">${checklist}</div>` +
-        `<button class="btn primary" id="assignBtn" data-number="${issue.number}" disabled>Assign et</button>` +
-        `</div>`;
+      const perms = state.data && state.data.meta && state.data.meta.permissions;
+      const canAssign = !perms || Boolean(perms.admin || perms.maintain || perms.push || perms.triage);
+      if (!canAssign) {
+        footerAction = '<span class="muted small">Atama için GitHub repoda Triage/Write yetkisi gerekli</span>';
+      } else {
+        const memberMap = new Map();
+        const addMember = (u) => {
+          if (!u || !u.login) return;
+          const key = u.login.toLowerCase();
+          if (!memberMap.has(key)) memberMap.set(key, { login: u.login, name: personName(u) });
+        };
+        addMember(state.viewer);
+        for (const m of (state.data.model.members || [])) addMember(m);
+        for (const a of issue.assignees) addMember(a);
+        const members = Array.from(memberMap.values()).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+        const assignedKeys = new Set(issue.assignees.map((a) => a.login.toLowerCase()));
+        const original = Array.from(assignedKeys).sort().join(',');
+        const checklist = members.map((m) => {
+          const checked = assignedKeys.has(m.login.toLowerCase());
+          const label = m.name && m.name.toLowerCase() !== m.login.toLowerCase() ? `${m.name} (@${m.login})` : m.login;
+          return `<label class="assign-item"><input type="checkbox" class="assign-check" value="${Core.escapeHtml(m.login)}"${checked ? ' checked' : ''}><span>${Core.escapeHtml(label)}</span></label>`;
+        }).join('');
+        footerAction = `<div class="assign-box" data-original="${Core.escapeHtml(original)}">` +
+          `<span class="assign-label">Assign</span>` +
+          `<div class="assign-list">${checklist}</div>` +
+          `<button class="btn primary" id="assignBtn" data-number="${issue.number}" disabled>Assign et</button>` +
+          `</div>`;
+      }
     } else {
       footerAction = '<span class="muted small">giriş gerekli</span>';
     }
