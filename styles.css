@@ -262,7 +262,7 @@ a { color: inherit; }
   min-width: 0;
   padding: 2px 0 18px;
 }
-.pool-section { min-width: 0; }
+.pool-section { min-width: 0; position: relative; }
 .pool-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

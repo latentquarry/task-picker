@@ -817,24 +817,26 @@
     if (!host || !state.data || state.view !== 'tasks') return;
     const board = host.querySelector('.board');
     if (!board) return;
-    let svg = board.querySelector('svg.dependency-svg');
+    const poolSection = board.querySelector('.pool-section');
+    if (!poolSection) return;
+    let svg = poolSection.querySelector('svg.dependency-svg');
     if (!svg) {
       svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       svg.setAttribute('class', 'dependency-svg');
       svg.setAttribute('aria-hidden', 'true');
-      board.prepend(svg);
+      poolSection.prepend(svg);
     }
     while (svg.firstChild) svg.removeChild(svg.firstChild);
     const cards = new Map();
-    for (const el of host.querySelectorAll('.task-card:not(.pr-card)[data-number]')) {
+    for (const el of poolSection.querySelectorAll('.task-card:not(.pr-card)[data-number]')) {
       const num = Number(el.dataset.number);
       if (!cards.has(num)) cards.set(num, el);
     }
     if (cards.size < 2) return;
 
-    const boardRect = board.getBoundingClientRect();
-    const width = board.clientWidth;
-    const height = board.clientHeight;
+    const boardRect = poolSection.getBoundingClientRect();
+    const width = poolSection.clientWidth;
+    const height = poolSection.clientHeight;
     svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
     svg.setAttribute('width', String(width));
     svg.setAttribute('height', String(height));
@@ -843,7 +845,7 @@
     const cols = Math.max(1, Math.ceil(width / CELL));
     const rows = Math.max(1, Math.ceil(height / CELL));
     const blocked = new Uint8Array(cols * rows);
-    const allCardEls = host.querySelectorAll('.task-card');
+    const allCardEls = poolSection.querySelectorAll('.task-card');
     const obstacles = [];
     for (const el of allCardEls) {
       const r = el.getBoundingClientRect();
@@ -1212,7 +1214,10 @@
     const svg = host.querySelector('svg.dependency-svg');
     if (!svg) return;
     const items = Array.from(svg.querySelectorAll('.dep-line, .dep-dot'));
-    const cards = Array.from(host.querySelectorAll('.task-card:not(.pr-card)[data-number]'));
+    const poolSection = host.querySelector('.pool-section');
+    const cards = poolSection
+      ? Array.from(poolSection.querySelectorAll('.task-card:not(.pr-card)[data-number]'))
+      : [];
     if (num == null) {
       svg.classList.remove('has-highlight');
       items.forEach((el) => el.classList.remove('is-active'));
@@ -1754,19 +1759,19 @@
     });
     const boardHost = $('#boardHost');
     boardHost.addEventListener('mouseover', (e) => {
-      const card = e.target.closest('.task-card:not(.pr-card)');
+      const card = e.target.closest('.pool-section .task-card:not(.pr-card)');
       setDependencyHighlight(card ? card.dataset.number : null);
     });
     boardHost.addEventListener('mouseleave', () => setDependencyHighlight(null));
     boardHost.addEventListener('focusin', (e) => {
-      const card = e.target.closest('.task-card:not(.pr-card)');
+      const card = e.target.closest('.pool-section .task-card:not(.pr-card)');
       if (card) setDependencyHighlight(card.dataset.number);
     });
     boardHost.addEventListener('focusout', (e) => {
       if (!boardHost.contains(e.relatedTarget)) setDependencyHighlight(null);
     });
     boardHost.addEventListener('click', (e) => {
-      const card = e.target.closest('.task-card:not(.pr-card)');
+      const card = e.target.closest('.pool-section .task-card:not(.pr-card)');
       setDependencyHighlight(card ? card.dataset.number : null);
     });
 
