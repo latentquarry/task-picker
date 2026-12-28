@@ -38,6 +38,7 @@ All values live in a local `.env` file (production: `/opt/task-picker/.env`, per
 | `GITHUB_CLIENT_SECRET` | yes | — | GitHub App client secret (server-side only). |
 | `GITHUB_SCOPE` | no | empty | Leave empty for a GitHub App. Set only for a classic OAuth App if used. |
 | `ALLOWED_REPOS` | yes | empty | Comma-separated `owner/repo` list shown in the panel. This is the only place projects are configured. |
+| `DEFAULT_REPO` | no | first accessible repo | Default project selected on first load for users who have not explicitly picked another project (must be present in `ALLOWED_REPOS`). |
 | `ALLOWED_LOGINS` | no | empty | Optional comma-separated GitHub logins. Empty = any user with access to a listed repo can enter. |
 | `ARTICLE_REPO` | no | `latentquarry/article-tracking` | Repo holding `data/articles.json` and the existing `/read` workflow. |
 | `ARTICLE_DOCS_REPO` | no | `latentquarry/travel-route-agent` | Fallback repo for reading plan when `/api/articles` has no repo argument. |
@@ -75,7 +76,8 @@ The project list is **not hardcoded in Git**; it is read from `ALLOWED_REPOS` in
 1. Confirm the GitHub App organization installation includes the repository (the `latentquarry-panel` app uses `repository_selection: all`, so new org repos are included automatically) and that team members who need access are collaborators/org members with at least Read (Triage for assign/comment/read-toggle).
 2. On the server, edit `/opt/task-picker/.env` and append the repo to the comma-separated list. Example:
    ```dotenv
-   ALLOWED_REPOS=latentquarry/travel-route-agent,latentquarry/cyber-security
+   ALLOWED_REPOS=latentquarry/cyber-security,latentquarry/travel-route-agent
+   DEFAULT_REPO=latentquarry/cyber-security
    ```
 3. Recreate the app container so it reloads `.env`:
    ```bash
@@ -83,7 +85,7 @@ The project list is **not hardcoded in Git**; it is read from `ALLOWED_REPOS` in
    docker compose up -d app
    ```
    (Use `docker compose up -d --build app` when code changed; env-only changes do not need a rebuild. Never overwrite `/opt/task-picker/.env` during a deploy.)
-4. Have a signed-in user reload the panel; `/api/me` returns the accessible repo list and the top project picker shows the new project. Verify `docker compose logs --tail=100 app` if it does not appear.
+4. Have a signed-in user reload the panel; `/api/me` returns the accessible repo list plus `defaultRepo`, and the top project picker defaults to `DEFAULT_REPO` (unless that user explicitly picked another project before). Verify `docker compose logs --tail=100 app` if it does not appear.
 
 Optional: a project can have its own reading plan at `docs/article_analysis.md` in that repository. The panel fetches it via the GitHub API; if missing, the Articles tab falls back to a general article list. The article read/unread tracking itself posts `/read` or `/unread` comments to `ARTICLE_REPO` (`latentquarry/article-tracking`) and relies on that repo's existing GitHub Actions workflows—do not modify or bypass those workflows.
 

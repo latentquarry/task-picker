@@ -5,7 +5,7 @@
   const Core = window.TaskPickerCore;
   const PANEL_URL = 'https://panel.latentquarry.dev';
   const LS = {
-    active: 'tp.active.v1',
+    active: 'tp.active.v2',
     names: 'tp.names.v1',
     view: 'tp.view.v1',
   };
@@ -117,8 +117,10 @@
       const me = await api('/api/me');
       state.viewer = me.viewer || null;
       state.projects = Array.isArray(me.repos) ? me.repos : [];
-      if (!state.projects.includes(state.activeRepo)) state.activeRepo = state.projects[0] || '';
-      if (state.activeRepo) safeSetStr(LS.active, state.activeRepo);
+      const defaultRepo = typeof me.defaultRepo === 'string' ? me.defaultRepo : '';
+      if (!state.projects.includes(state.activeRepo)) {
+        state.activeRepo = state.projects.includes(defaultRepo) ? defaultRepo : (state.projects[0] || '');
+      }
       if (!state.articlesProject) state.articlesProject = state.activeRepo;
       return true;
     } catch (err) {

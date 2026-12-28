@@ -98,6 +98,7 @@ function loadConfig(env) {
     sessionSecret: String(env.SESSION_SECRET || '').trim(),
     sessionDays: Number(env.SESSION_DAYS || DEFAULT_SESSION_DAYS),
     repos: parseRepos(env.ALLOWED_REPOS || ''),
+    defaultRepo: normalizeRepo(env.DEFAULT_REPO || ''),
     allowedLogins: parseLogins(env.ALLOWED_LOGINS || ''),
     articleRepo: normalizeRepo(env.ARTICLE_REPO || 'latentquarry/article-tracking'),
     articleDocsRepo: normalizeRepo(env.ARTICLE_DOCS_REPO || 'latentquarry/travel-route-agent') || 'latentquarry/travel-route-agent',
@@ -600,23 +601,28 @@ async function handleMe(req, res, config) {
   const session = await getValidSession(req, res, config);
   if (!session) return sendJson(res, config, 401, { authenticated: false });
   let authFailed = false;
-  const accessible = [];
-  await Promise.all(config.repos.map(async (repo) => {
+  const checks = await Promise.all(config.repos.map(async (repo) => {
     try {
       await gh(session.token, 'GET', `/repos/${repo}`);
-      accessible.push(repo);
+      return repo;
     } catch (err) {
       if (err.status === 401) authFailed = true;
+      return null;
     }
   }));
+  const accessible = checks.filter(Boolean);
   if (authFailed && !accessible.length) {
     clearSessionCookie(res, config);
     return sendJson(res, config, 401, { authenticated: false });
   }
+  const defaultRepo = config.defaultRepo && config.repos.includes(config.defaultRepo)
+    ? config.defaultRepo
+    : (config.repos[0] || '');
   return sendJson(res, config, 200, {
     authenticated: true,
     viewer: { login: session.login, name: session.name, avatar_url: session.avatar_url },
     repos: accessible,
+    defaultRepo,
   });
 }
 

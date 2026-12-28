@@ -34,7 +34,7 @@ Yerelde çalıştırmak için `.env.example` dosyasını `.env` olarak kopyala v
 - `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` (GitHub App — gerçek değerleri commit etme)
 - `SESSION_SECRET` (`openssl rand -base64 48`)
 - `ALLOWED_REPOS` (virgülle ayrılmış `owner/repo` listesi)
-- opsiyonel: `ALLOWED_LOGINS`, `ARTICLE_REPO`, `ARTICLE_DOCS_REPO`, `ARTICLE_DOCS_PATH`
+- opsiyonel: `DEFAULT_REPO`, `ALLOWED_LOGINS`, `ARTICLE_REPO`, `ARTICLE_DOCS_REPO`, `ARTICLE_DOCS_PATH`
 
 ```bash
 npm start

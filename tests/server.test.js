@@ -72,6 +72,7 @@ test('loadConfig parses ALT_BASE_URLS safely', () => {
     PORT: '3000',
     BASE_URL: 'https://panel.example.test/',
     ALT_BASE_URLS: 'https://alt.example.test/, http://second.example.test, not-a-url, https://panel.example.test',
+    DEFAULT_REPO: 'owner/default',
     GITHUB_CLIENT_ID: 'Iv1.test',
     GITHUB_CLIENT_SECRET: 'secret',
     SESSION_SECRET: '0123456789abcdef0123456789abcdef0123456789abcdef',
@@ -79,6 +80,7 @@ test('loadConfig parses ALT_BASE_URLS safely', () => {
   });
   assert.equal(config.baseUrl, 'https://panel.example.test');
   assert.deepEqual(config.altBaseUrls, ['https://alt.example.test', 'http://second.example.test']);
+  assert.equal(config.defaultRepo, 'owner/default');
   assert.equal(config.secure, true);
 });
 
