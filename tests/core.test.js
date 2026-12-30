@@ -139,6 +139,31 @@ test('parseDependencies reads issue numbers from Dependencies section and blocke
 });
 
 
+test('parseDependencies supports Turkish headings, inline prerequisites and ignores self-references', () => {
+  assert.deepEqual(
+    Core.parseDependencies('## Amaç\nİlgili #99\n\n## Başlama Koşulu / Bağımlılıklar\n- **#6** sahiplenir, **#4** ve **#3** beklenir.', 6),
+    [4, 3]
+  );
+  assert.deepEqual(
+    Core.parseDependencies('### Ön Koşullar\n- #12 ve #15 tamamlanmalı.\n\n### Kabul Kriterleri\n- #88 ile test.'),
+    [12, 15]
+  );
+  assert.deepEqual(
+    Core.parseDependencies('> **Ön Koşul (Blocked):** Yalnızca #7 ve #8 sonrası başlar.'),
+    [7, 8]
+  );
+  assert.deepEqual(
+    Core.parseDependencies('Bağımlılıklar: #2, #5'),
+    [2, 5]
+  );
+  const normalized = Core.normalizeIssue(
+    { number: 6, title: 'T', body: '## Bağımlılıklar\n- #6, #5, #4', labels: [], assignees: [] },
+    {}
+  );
+  assert.deepEqual(normalized.dependencies, [5, 4]);
+});
+
+
 test('renderMarkdown renders safe <details> dropdowns and escapes malicious HTML', () => {
   const md = 'Human summary **bold**\n\n<details>\n<summary>Detaylı AI çıktısı</summary>\n\n- item <script>alert(1)</script>\n\n```\n<details>\n```\n</details>';
   const html = Core.renderMarkdown(md);

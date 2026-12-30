@@ -60,33 +60,36 @@
     };
   }
 
-  function parseDependencies(body) {
+  const DEPS_HEADING_RE = /(?:dependenc|ba[gğ][ıiİI]ml[ıiİI]l[ıiİI]k|[öo]n\s*ko[şs]ul)/iu;
+  const DEPS_INLINE_RE = /(?:blocked\s+by|depends\s+on|(?:ba[gğ][ıiİI]ml[ıiİI]l[ıiİI]k(?:lar)?|[öo]n\s*ko[şs]ul(?:lar)?)(?:\s*\([^)]*\))?\s*:)/iu;
+
+  function parseDependencies(body, selfNumber) {
     const text = String(body || '');
     const nums = new Set();
     const lines = text.split(/\r?\n/);
     let inDeps = false;
-    for (const line of lines) {
-      if (/^##\s+/.test(line.trim())) {
-        inDeps = /^##\s+dependenc/i.test(line.trim());
-        continue;
-      }
-      if (!inDeps) continue;
+    const collect = (line) => {
       const re = /#(\d+)/g;
       let m;
       while ((m = re.exec(line))) {
         const n = Number(m[1]);
-        if (n) nums.add(n);
+        if (n && n !== selfNumber) nums.add(n);
       }
+    };
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (/^#{2,3}\s+/.test(trimmed)) {
+        inDeps = DEPS_HEADING_RE.test(trimmed);
+        continue;
+      }
+      if (!inDeps) continue;
+      collect(line);
     }
     if (!nums.size) {
       for (const line of lines) {
-        if (!/blocked by|depends on/i.test(line)) continue;
-        const re = /#(\d+)/g;
-        let m;
-        while ((m = re.exec(line))) {
-          const n = Number(m[1]);
-          if (n) nums.add(n);
-        }
+        const plain = line.replace(/[*_`]/g, '');
+        if (!DEPS_INLINE_RE.test(plain)) continue;
+        collect(line);
       }
     }
     return Array.from(nums);
@@ -108,7 +111,7 @@
       comments_count: Number(raw.comments || 0),
       comments,
       latestComment: comments.length ? comments[0] : null,
-      dependencies: parseDependencies(raw.body || ''),
+      dependencies: parseDependencies(raw.body || '', raw.number),
     };
     normalized.status = deriveStatus(normalized);
     normalized.statusText = STATUS_TEXT[normalized.status] || normalized.status;
